@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Eye, EyeOff, Download, Upload, ExternalLink, FlaskConical, Moon, Sun, Monitor } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { Seg, Sheet, Spinner, useToast } from '../components/ui';
-import { MODEL_OPTIONS, DEFAULT_MODEL, testKey, lastModelUsed } from '../lib/gemini';
+import { testKey, lastModelUsed } from '../lib/gemini';
 import { demoItems, demoProfiles } from '../lib/demo';
 import { firebaseEnabled } from '../lib/firebase';
 import { openUrl } from '../lib/meta';
@@ -72,9 +72,6 @@ export default function Settings({ onClose }: { onClose: () => void }) {
             <input className="input grow" type={show ? 'text' : 'password'} placeholder="AIza…" value={gk} onChange={(e) => setGk(e.target.value)} autoComplete="off" />
             <button className="icon-btn" onClick={() => setShow(!show)} aria-label={t('Afficher')}>{show ? <EyeOff size={18} /> : <Eye size={18} />}</button>
           </div>
-          <select className="input" value={settings.geminiModel || DEFAULT_MODEL} onChange={(e) => updateSettings({ geminiModel: e.target.value })}>
-            {MODEL_OPTIONS().map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}
-          </select>
           <button className="btn" onClick={test} disabled={!gk.trim() || testing}>{testing ? <Spinner size={16} /> : <FlaskConical size={16} />} {t('Tester et enregistrer')}</button>
         </div>
 

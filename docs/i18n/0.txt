@@ -1,0 +1,19 @@
+Image mise à jour
+Image de {title}
+Titre à chercher
+Chercher
+Recherche d’images…
+Recherche impossible. Vérifie ta connexion, puis relance.
+Aucune image trouvée. Essaie le titre anglais ou original, ou prends la boîte en photo.
+Choisir cette image ({from})
+Prendre en photo
+Galerie
+Le meilleur Flash : photos, fiches, conseils
+Génération 4, version légère
+Équilibré, bon plan B
+Le plus rapide
+Rapide, génération précédente
+Très puissant
+Le plus puissant
+Puissant, un peu moins cher
+Raisonnement poussé

@@ -20,6 +20,15 @@ export interface LocText {
   mechanics?: string[];
 }
 
+/** Classement enrichi (v2). Toujours optionnel : une fiche d'avant la v2 n'en a pas et reste valide.
+ *  Valeurs = clés françaises de vocab.ts (GAME_THEMES, MEDIA_THEMES, OCCASIONS, PLAY_STYLES). */
+export interface Facets {
+  themes?: string[];
+  occasions?: string[];
+  play?: string; // jeux seulement : Compétitif, Coopératif, Équipes, Solo
+  franchise?: string; // « Harry Potter », « Catan »… texte libre
+}
+
 export interface Item {
   id: string;
   kind: Kind;
@@ -71,6 +80,8 @@ export interface Item {
   lentTo?: string; // prêté à…
   lentAt?: number;
   freeLookupDone?: boolean;
+  facets?: Facets;
+  imageTry?: number; // version de la recherche automatique d'image déjà tentée
 }
 
 /** Une partie jouée / un visionnement (journal) */
@@ -106,9 +117,13 @@ export interface Profile {
   createdAt: number;
 }
 
+/** auto : meilleur modèle gratuit selon la tâche · fast : rapide · precise : réflexion poussée · model : geminiModel imposé */
+export type AiMode = 'auto' | 'fast' | 'precise' | 'model';
+
 export interface Settings {
   geminiKey?: string;
-  geminiModel?: string;
+  geminiModel?: string; // utilisé seulement quand aiMode === 'model'
+  aiMode?: AiMode; // absent = 'auto'
   tmdbKey?: string;
   lang?: 'fr' | 'en';
 }

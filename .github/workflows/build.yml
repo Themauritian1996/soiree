@@ -43,7 +43,7 @@ jobs:
       - name: Projet Android (Capacitor)
         run: |
           npx cap add android
-          npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#0B0B10' --splashBackgroundColor '#0B0B10' || echo "Icônes par défaut"
+          npx --yes @capacitor/assets@3 generate --android --iconBackgroundColor '#15111F' --splashBackgroundColor '#15111F' || echo "Icônes par défaut"
           # Connexion Google native
           sed -i '/^ext {/a\    rgcfaIncludeGoogle = true' android/variables.gradle
           cp android-config/google-services.json android/app/google-services.json

@@ -2,7 +2,7 @@
   "appId": "ca.chris.soiree",
   "appName": "Soir\u00e9e",
   "webDir": "dist",
-  "backgroundColor": "#0B0B10",
+  "backgroundColor": "#15111F",
   "plugins": {
     "FirebaseAuthentication": {
       "skipNativeAuth": true,
@@ -12,7 +12,7 @@
     },
     "StatusBar": {
       "style": "DARK",
-      "backgroundColor": "#0B0B10",
+      "backgroundColor": "#15111F",
       "overlaysWebView": false
     },
     "Keyboard": {

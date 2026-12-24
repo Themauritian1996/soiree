@@ -1,9 +1,11 @@
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import '@fontsource-variable/inter';
-import '@fontsource/space-grotesk/500.css';
-import '@fontsource/space-grotesk/700.css';
+import '@fontsource-variable/figtree';
+import '@fontsource-variable/bricolage-grotesque';
 import './styles.css';
+import './styles/library.css';
+import './styles/home.css';
+import './styles/settings.css';
 import App from './App';
 import { StoreProvider } from './lib/store';
 import { NavProvider } from './lib/nav';

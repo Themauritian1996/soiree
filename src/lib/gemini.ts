@@ -1,16 +1,8 @@
-import type { Item, Kind, Lang, LocText, Profile, Settings } from './types';
-import { GAME_CATEGORIES, MEDIA_GENRES, MOODS } from './vocab';
+import { API, chainFor, coolDown, markDead, noThinking, thinkingFor, type AiTask } from './models';
+import type { Facets, Item, Kind, Lang, LocText, Profile, Settings } from './types';
+import { GAME_CATEGORIES, MEDIA_GENRES, MOODS, PLAY_STYLES, occasionsFor, themesFor } from './vocab';
 import { sleep } from './util';
 import { getLang, L, t } from './i18n';
-
-export const DEFAULT_MODEL = 'gemini-flash-latest';
-export const MODEL_OPTIONS = () => [
-  { id: 'gemini-flash-latest', label: t('Flash (dernier) — recommandé') },
-  { id: 'gemini-3.5-flash', label: 'Gemini 3.5 Flash' },
-  { id: 'gemini-flash-lite-latest', label: t('Flash-Lite (plus rapide, moins précis)') },
-  { id: 'gemini-pro-latest', label: t('Pro (plus lent, plus précis)') },
-  { id: 'gemini-2.5-flash', label: 'Gemini 2.5 Flash' },
-];
 
 export class NoKeyError extends Error {
   constructor() { super(t("Ajoute ta clé Gemini dans Réglages pour utiliser l'IA.")); }
@@ -20,82 +12,90 @@ const langName = (l: Lang = getLang()) => (l === 'en' ? 'English (casual, North 
 
 type Part = { text: string } | { inline_data: { mime_type: string; data: string } };
 
-// Chaîne de repli : si un modèle est surchargé (503) ou limité (429), on passe au suivant
-// au lieu d'échouer. Le premier qui répond est mémorisé pour les appels suivants.
-const FALLBACKS = ['gemini-flash-latest', 'gemini-2.5-flash', 'gemini-flash-lite-latest', 'gemini-2.5-flash-lite'];
-let preferred: string | null = null;
-const noThinkingCfg = new Set<string>();
 export let lastModelUsed = '';
 type Status = (msg: string) => void;
 let statusListener: Status | null = null;
 export const onGeminiStatus = (fn: Status | null) => { statusListener = fn; };
 
-function thinkingFor(model: string) {
-  // Réponses plus rapides : peu ou pas de « réflexion » pour les modèles Flash
-  if (noThinkingCfg.has(model) || /pro/.test(model)) return undefined;
-  if (/2\.5/.test(model)) return { thinkingBudget: 0 };
-  return { thinkingLevel: 'low' };
-}
+/** Erreur passagère (surcharge, quota, réseau) : à réessayer plus tard, ne pas marquer la fiche en échec. */
+export class TransientError extends Error {}
+class FatalError extends Error {}
 
-async function call(settings: Settings, parts: Part[], opts: { json?: boolean; temperature?: number } = {}): Promise<string> {
+async function call(settings: Settings, task: AiTask, parts: Part[], opts: { json?: boolean; temperature?: number; skip?: string[] } = {}): Promise<string> {
   const key = settings.geminiKey?.trim();
   if (!key) throw new NoKeyError();
-  const chosen = settings.geminiModel || DEFAULT_MODEL;
-  const chain = [...new Set([preferred || chosen, chosen, ...FALLBACKS])];
-  let lastErr: any;
-  for (let mi = 0; mi < chain.length; mi++) {
-    const model = chain[mi];
-    for (let attempt = 0; attempt < 2; attempt++) {
-      const tc = thinkingFor(model);
-      const body = {
-        contents: [{ role: 'user', parts }],
-        generationConfig: {
-          temperature: opts.temperature ?? 0.4,
+  const full = chainFor(settings, task);
+  const chain = full.filter((m) => !opts.skip?.includes(m));
+  if (!chain.length) chain.push(...full);
+  let lastErr: Error | null = null;
+  const announce = (i: number) => { if (i < chain.length - 1) statusListener?.(t('Gemini est occupé, essai avec un autre modèle…')); };
+  try {
+    for (let mi = 0; mi < chain.length; mi++) {
+      const model = chain[mi];
+      let plain = false; // true = on retire les réglages de réflexion refusés par le modèle
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const thinkingConfig = plain ? undefined : thinkingFor(model, settings, task);
+        const generationConfig = {
+          // Depuis Gemini 3, Google déconseille de régler la température
+          ...(/^gemini-2\./.test(model) ? { temperature: opts.temperature ?? 0.4 } : {}),
           ...(opts.json !== false ? { responseMimeType: 'application/json' } : {}),
-          ...(tc ? { thinkingConfig: tc } : {}),
-        },
-      };
-      try {
+          ...(thinkingConfig ? { thinkingConfig } : {}),
+        };
         const ctrl = new AbortController();
-        const timer = setTimeout(() => ctrl.abort(), 90000);
-        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-          method: 'POST', signal: ctrl.signal,
-          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-          body: JSON.stringify(body),
-        }).finally(() => clearTimeout(timer));
-        if (res.status === 503 || res.status === 500 || res.status === 429) {
-          lastErr = new Error(res.status === 429 ? t('Limite de requêtes Gemini atteinte — réessaie dans une minute.') : t('Gemini indisponible ({n})', { n: res.status }));
-          statusListener?.(t('Gemini est occupé, essai avec un autre modèle…'));
-          if (attempt === 0 && res.status !== 429) { await sleep(1200); continue; }
-          break; // modèle suivant
-        }
-        const data = await res.json();
-        if (!res.ok) {
-          const msg: string = data?.error?.message || `Error ${res.status}`;
-          if (/API key not valid|API_KEY_INVALID/i.test(msg)) throw new FatalError(t('Clé Gemini invalide (Réglages).'));
-          if (tc && /thinking/i.test(msg)) { noThinkingCfg.add(model); continue; }
-          if (/not found|is not supported|no longer available/i.test(msg)) { lastErr = new Error(msg); break; }
-          throw new Error(msg);
-        }
-        const cand = data?.candidates?.[0];
-        const text = (cand?.content?.parts || []).filter((p: any) => !p.thought).map((p: any) => p.text || '').join('');
-        if (!text) throw new FatalError(cand?.finishReason === 'SAFETY' ? t('Réponse bloquée par le filtre Gemini.') : t('Réponse vide de Gemini.'));
-        preferred = model;
-        lastModelUsed = model;
-        statusListener?.('');
-        return text;
-      } catch (e: any) {
-        lastErr = e;
-        if (e instanceof NoKeyError || e instanceof FatalError) throw e;
-        if (e?.name === 'AbortError') { lastErr = new Error(t('Gemini ne répond pas (délai dépassé).')); break; }
-        await sleep(700);
+        const timer = setTimeout(() => ctrl.abort(), task === 'fast' ? 45000 : 90000);
+        try {
+          const res = await fetch(`${API}/models/${model}:generateContent`, {
+            method: 'POST', signal: ctrl.signal,
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify({ contents: [{ role: 'user', parts }], generationConfig }),
+          });
+          const data = await res.json().catch(() => null);
+          if (!res.ok) {
+            const msg: string = data?.error?.message || `Error ${res.status}`;
+            if (/API key not valid|API_KEY_INVALID|API key expired/i.test(msg)) throw new FatalError(t('Clé Gemini invalide (Réglages).'));
+            if (res.status === 429) {
+              coolDown(model, data);
+              lastErr = new TransientError(t('Limite de requêtes Gemini atteinte — réessaie dans une minute.'));
+              announce(mi); break;
+            }
+            if (res.status >= 500) {
+              lastErr = new TransientError(t('Gemini indisponible ({n})', { n: res.status }));
+              if (attempt === 0) { await sleep(900); continue; }
+              coolDown(model, null, 30000); announce(mi); break;
+            }
+            if (res.status === 400 && thinkingConfig && /thinking/i.test(msg)) { plain = true; lastErr = new Error(msg); noThinking(model); continue; }
+            // Modèle retiré, réservé ou refusé : on l'écarte pour la session et on passe au suivant
+            if (res.status === 404 || res.status === 403 || /not found|not supported|no longer available/i.test(msg)) { markDead(model); lastErr = new Error(msg); break; }
+            throw new FatalError(msg);
+          }
+          const cand = data?.candidates?.[0];
+          const text = (cand?.content?.parts || []).filter((p: any) => !p.thought).map((p: any) => p.text || '').join('');
+          if (!text) {
+            if (cand?.finishReason === 'SAFETY' || data?.promptFeedback?.blockReason) throw new FatalError(t('Réponse bloquée par le filtre Gemini.'));
+            lastErr = new Error(t('Réponse vide de Gemini.')); break;
+          }
+          lastModelUsed = model;
+          return text;
+        } catch (e: any) {
+          if (e instanceof FatalError) throw e;
+          if (e?.name === 'AbortError') { lastErr = new TransientError(t('Gemini ne répond pas (délai dépassé).')); break; }
+          lastErr = new TransientError(e?.message || t('Échec Gemini')); // réseau
+          if (attempt === 0) await sleep(700);
+        } finally { clearTimeout(timer); }
       }
     }
-  }
-  statusListener?.('');
+  } finally { statusListener?.(''); }
   throw lastErr || new Error(t('Échec Gemini'));
 }
-class FatalError extends Error {}
+
+/** Appel JSON : si la réponse est illisible, un second essai part sur un autre modèle. */
+async function callJSON<T>(settings: Settings, task: AiTask, parts: Part[], temperature?: number): Promise<T> {
+  const text = await call(settings, task, parts, { temperature });
+  try { return parseJSON<T>(text); } catch {
+    return parseJSON<T>(await call(settings, task, parts, { temperature, skip: [lastModelUsed] }));
+  }
+}
+
 
 function parseJSON<T>(text: string): T {
   const tx = text.trim().replace(/^```(?:json)?/i, '').replace(/```$/, '').trim();
@@ -126,8 +126,7 @@ Identify EVERY distinct item whose title you can read or confidently recognise. 
 - "confidence": 0-1
 Skip duplicates, ignore non-collection objects.
 Answer ONLY with JSON: {"items":[{"title":"","kind":"game","box_2d":[0,0,0,0],"confidence":0.9}]}`;
-  const txt = await call(settings, [imgPart(dataUrl), { text: prompt }], { temperature: 0.1 });
-  const r = parseJSON<{ items: { title: string; kind: Kind; box_2d?: number[]; confidence?: number }[] }>(txt);
+  const r = await callJSON<{ items: { title: string; kind: Kind; box_2d?: number[]; confidence?: number }[] }>(settings, 'vision', [imgPart(dataUrl), { text: prompt }], 0.1);
   return (r.items || []).filter((i) => i.title && i.title.trim()).map((i) => ({
     title: i.title.trim(),
     kind: (['game', 'movie', 'series'].includes(i.kind) ? i.kind : 'game') as Kind,
@@ -139,6 +138,44 @@ Answer ONLY with JSON: {"items":[{"title":"","kind":"game","box_2d":[0,0,0,0],"c
 // ---------------------------------------------------------------- Fiches (bilingues)
 const RULES_SHAPE = `"rules": {"goal":"1-2 sentences","setup":["concrete setup steps"],"turn":["a turn, step by step"],"end":"end of game and scoring","tips":["3-4 beginner strategy tips"],"variants":["official or popular variants, e.g. 2-player rules"]}`;
 
+const keysOf = (a: { key: string }[]) => a.map((x) => x.key).join(', ');
+const facetShape = (kind: Kind) => `{"themes":["0 to 3 of EXACTLY: ${keysOf(themesFor(kind))}"],"occasions":["1 to 3 of EXACTLY: ${keysOf(occasionsFor(kind))}"],${kind === 'game' ? `"play":"main play style, one of: ${keysOf(PLAY_STYLES)}",` : ''}"franchise":"game family, saga or universe it belongs to (e.g. Catan, Harry Potter), else empty string"}`;
+
+export function cleanFacets(f: any, kind: Kind): Facets | undefined {
+  if (!f || typeof f !== 'object') return undefined;
+  const pick = (v: any, ok: { key: string }[], max: number) => { const a = (arr(v) || []).filter((x: string) => ok.some((o) => o.key === x)).slice(0, max); return a.length ? a : undefined; };
+  const out: Facets = {
+    themes: pick(f.themes, themesFor(kind), 3), occasions: pick(f.occasions, occasionsFor(kind), 3),
+    play: kind === 'game' && PLAY_STYLES.some((p) => p.key === f.play) ? f.play : undefined,
+    franchise: typeof f.franchise === 'string' && f.franchise.trim() ? f.franchise.trim().slice(0, 60) : undefined,
+  };
+  return out.themes || out.occasions || out.play || out.franchise ? out : undefined;
+}
+
+export interface Classified { facets?: Facets; categories?: string[]; genres?: string[]; moods?: string[] }
+
+/** Classe jusqu'à ~20 titres du même type en un seul appel (économe). Ne modifie rien : renvoie des propositions par id. */
+export async function classifyBatch(settings: Settings, kind: Kind, batch: Item[]): Promise<Record<string, Classified>> {
+  const label = kind === 'game' ? 'board games' : kind === 'movie' ? 'movies' : 'TV series';
+  const prompt = `Classify these ${label} for a home collection. For each one return its number "n" and:
+${kind === 'game' ? `"categories": 1 to 4 of EXACTLY: ${GAME_CATS} (most defining first)` : `"genres": 1 to 3 of EXACTLY: ${GENRES}; "moods": 1 to 3 of EXACTLY: ${MOOD_KEYS}`}
+"facets": ${facetShape(kind)}
+Copy labels exactly as written, in French. If you do not know a title, omit it rather than guess.
+${batch.map((it, i) => `${i + 1}. ${it.originalTitle || it.title}${it.year ? ` (${it.year})` : ''}`).join('\n')}
+Answer ONLY with JSON: {"items":[{"n":1,${kind === 'game' ? '"categories":[]' : '"genres":[],"moods":[]'},"facets":{}}]}`;
+  const r = await callJSON<{ items: any[] }>(settings, 'fast', [{ text: prompt }], 0.2);
+  const only = (v: any, ok: { key: string }[], max: number) => (arr(v) || []).filter((x: string) => ok.some((o) => o.key === x)).slice(0, max);
+  const out: Record<string, Classified> = {};
+  for (const x of Array.isArray(r?.items) ? r.items : []) {
+    const it = batch[Number(x?.n) - 1];
+    if (!it) continue;
+    out[it.id] = kind === 'game'
+      ? { facets: cleanFacets(x.facets, kind), categories: only(x.categories, GAME_CATEGORIES, 4) }
+      : { facets: cleanFacets(x.facets, kind), genres: only(x.genres, MEDIA_GENRES, 3), moods: only(x.moods, MOODS, 3) };
+  }
+  return out;
+}
+
 export async function enrich(settings: Settings, kind: Kind, title: string, extra = ''): Promise<Partial<Item>> {
   if (kind === 'game') {
     const prompt = `You are a board-game expert. Give the complete sheet for the board game "${title}" ${extra}.
@@ -147,12 +184,13 @@ Answer ONLY with JSON in this exact shape. Language-neutral fields once, then al
  "originalTitle": "original title", "year": 2017, "designer": "", "publisher": "",
  "minPlayers": 2, "maxPlayers": 4, "bestPlayers": "3", "minTime": 30, "maxTime": 60, "minAge": 10,
  "weight": 2.3,
- "categories": ["1 to 4 of EXACTLY these French labels: ${GAME_CATS}"],
+ "categories": ["1 to 4 of EXACTLY these French labels, most defining first: ${GAME_CATS}"],
+ "facets": ${facetShape('game')},
  "fr": { "title": "official French title if it exists, else original", "summary": "2-3 catchy sentences", "mechanics": ["3-6 mechanics"], ${RULES_SHAPE}, "funFacts": ["3-5 true, surprising facts"] },
  "en": { "title": "official English title", "summary": "", "mechanics": [], "rules": {}, "funFacts": [] }
 }
 "weight" = complexity 1 (very simple) to 5 (very heavy), like BoardGameGeek. Explain rules clearly for someone who never played. The "en" object has the same structure and content as "fr", written in English. Do not invent facts: stay general if unsure.`;
-    const r = parseJSON<any>(await call(settings, [{ text: prompt }], { temperature: 0.3 }));
+    const r = await callJSON<any>(settings, 'smart', [{ text: prompt }], 0.3);
     return sanitizeGame(r);
   }
   const what = kind === 'series' ? 'TV series' : 'movie';
@@ -165,12 +203,13 @@ Answer ONLY with JSON in this exact shape. Language-neutral fields once, then al
  "genres": ["1 to 3 of EXACTLY these French labels: ${GENRES}"],
  "moods": ["1 to 3 of EXACTLY these French labels: ${MOOD_KEYS}"],
  "minAge": 13,
+ "facets": ${facetShape(kind)},
  "fr": { "title": "French title (Québec release title if known)", "summary": "spoiler-free synopsis, 2-3 sentences", "funFacts": ["3-5 true behind-the-scenes or surprising facts"] },
  "en": { "title": "English title", "summary": "", "funFacts": [] }
 }
 "runtime" in minutes (${kind === 'series' ? 'average episode length' : 'film length'}). "en" mirrors "fr" in English. Do not invent facts.`;
-  const r = parseJSON<any>(await call(settings, [{ text: prompt }], { temperature: 0.3 }));
-  return sanitizeMedia(r);
+  const r = await callJSON<any>(settings, 'smart', [{ text: prompt }], 0.3);
+  return sanitizeMedia(r, kind);
 }
 
 const num = (v: any) => (typeof v === 'number' && isFinite(v) ? v : typeof v === 'string' && v.trim() && !isNaN(+v) ? +v : undefined);
@@ -199,10 +238,11 @@ function sanitizeGame(r: any): Partial<Item> {
     publisher: r.publisher || undefined, minPlayers: num(r.minPlayers), maxPlayers: num(r.maxPlayers),
     bestPlayers: r.bestPlayers ? String(r.bestPlayers) : undefined, minTime: num(r.minTime), maxTime: num(r.maxTime),
     minAge: num(r.minAge), weight: num(r.weight), categories: (arr(r.categories) || []).filter((c: string) => cats.has(c)),
+    ...(cleanFacets(r.facets, 'game') ? { facets: cleanFacets(r.facets, 'game') } : {}),
     enriched: true, enrichError: undefined,
   };
 }
-function sanitizeMedia(r: any): Partial<Item> {
+function sanitizeMedia(r: any, kind: Kind): Partial<Item> {
   const g = new Set(MEDIA_GENRES.map((c) => c.key));
   const m = new Set(MOODS.map((c) => c.key));
   return {
@@ -210,6 +250,7 @@ function sanitizeMedia(r: any): Partial<Item> {
     originalTitle: r.originalTitle || undefined, year: num(r.year), runtime: num(r.runtime), seasons: num(r.seasons),
     director: r.director || undefined, cast: arr(r.cast), genres: (arr(r.genres) || []).filter((x: string) => g.has(x)),
     moods: (arr(r.moods) || []).filter((x: string) => m.has(x)), minAge: num(r.minAge),
+    ...(cleanFacets(r.facets, kind) ? { facets: cleanFacets(r.facets, kind) } : {}),
     enriched: true, enrichError: undefined,
   };
 }
@@ -219,7 +260,7 @@ export async function translateItem(settings: Settings, item: Item, to: Lang): P
   const src = item.loc?.[to === 'en' ? 'fr' : 'en'] || { title: item.title, summary: item.summary, mechanics: item.mechanics, rules: item.rules, funFacts: item.funFacts };
   const prompt = `Translate this ${item.kind === 'game' ? 'board-game' : item.kind === 'movie' ? 'movie' : 'TV series'} sheet into ${langName(to)}. For "title", use the official ${to === 'en' ? 'English' : 'French'} title of "${item.originalTitle || item.title}" if it exists. Keep the exact same JSON structure, answer ONLY with JSON.
 ${JSON.stringify(src)}`;
-  return cleanLoc(parseJSON<any>(await call(settings, [{ text: prompt }], { temperature: 0.2 }))) || {};
+  return cleanLoc(await callJSON<any>(settings, 'fast', [{ text: prompt }], 0.2)) || {};
 }
 
 // ---------------------------------------------------------------- Quiz
@@ -235,7 +276,7 @@ Context: ${people} people, about ${minutes} minutes available. ${vibe ? `Theme: 
 Make questions playful and imaginative (not "which genre do you like?" directly), 3 or 4 choices each, each with an emoji.
 Each choice has "tags": an object whose keys are ONLY among these (keep them exactly as written, in French): ${vocab}; values between -2 and 2.
 JSON only: {"questions":[{"q":"","options":[{"label":"","emoji":"","tags":{"Party":2}}]}]}`;
-  const r = parseJSON<{ questions: QuizQuestion[] }>(await call(settings, [{ text: prompt }], { temperature: 0.9 }));
+  const r = await callJSON<{ questions: QuizQuestion[] }>(settings, 'fast', [{ text: prompt }], 0.9);
   return (r.questions || []).filter((q) => q.q && q.options?.length >= 2).slice(0, 6);
 }
 
@@ -263,7 +304,7 @@ ${lib || '(none)'}
 Answer in ${langName()}, warm tone, JSON only:
 {"comment":"1-2 sentences about this blend of tastes","picks":[{"title":"EXACT title of a candidate","why":"why, mentioning the people according to their weight"}],"discover":[{"title":"","year":2020,"why":""}]}
 picks = the 3 best candidates from the list${args.want ? ' that fit what they feel like (if none fits well, say so in comment and pick the closest)' : ''}. discover = 3 ${label}s to discover that are NOT in: ${owned || '(nothing)'}.`;
-  return parseJSON<AiSuggest>(await call(settings, [{ text: prompt }], { temperature: 0.7 }));
+  return await callJSON<AiSuggest>(settings, 'smart', [{ text: prompt }], 0.7);
 }
 
 // ---------------------------------------------------------------- Questions sur un titre
@@ -274,10 +315,9 @@ export async function askAbout(settings: Settings, item: Item, question: string,
     : `${item.kind === 'movie' ? 'Movie' : 'TV series'} "${l.title}" (${item.year || ''}).`;
   const hist = history.map((h) => `Q: ${h.q}\nA: ${h.a}`).join('\n');
   const prompt = `${ctx}\n${hist ? `Previous exchange:\n${hist}\n` : ''}Question: ${question}\nAnswer in ${langName()}, clearly and briefly (max 8 sentences), no spoilers unless explicitly asked. If a rule is ambiguous, say so and give the most common official interpretation.`;
-  return call(settings, [{ text: prompt }], { json: false, temperature: 0.3 });
+  return call(settings, 'smart', [{ text: prompt }], { json: false, temperature: 0.3 });
 }
 
 export async function testKey(settings: Settings) {
-  const tx = await call(settings, [{ text: 'Reply only: {"ok":true}' }], { temperature: 0 });
-  return parseJSON<{ ok: boolean }>(tx).ok;
+  return (await callJSON<{ ok: boolean }>(settings, 'smart', [{ text: 'Reply only: {"ok":true}' }], 0)).ok;
 }

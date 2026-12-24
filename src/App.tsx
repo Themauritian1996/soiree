@@ -2,9 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { Home as HomeIcon, Library as LibIcon, Sparkles, Dices, Users, Loader2 } from 'lucide-react';
 import { useStore } from './lib/store';
 import { useNav, type Tab } from './lib/nav';
-import { enrich, NoKeyError, onGeminiStatus } from './lib/gemini';
+import { enrich, NoKeyError, onGeminiStatus, TransientError } from './lib/gemini';
+import { refreshModels } from './lib/models';
 import { tmdbLookup } from './lib/tmdb';
-import { freeLookup } from './lib/meta';
+import { autoGameImage, freeLookup } from './lib/meta';
 import type { Item } from './lib/types';
 import { sleep } from './lib/util';
 import Login from './screens/Login';
@@ -24,7 +25,7 @@ import { Spinner } from './components/ui';
 import { t } from './lib/i18n';
 
 const TABS: { id: Tab; label: string; icon: any; c: string }[] = [
-  { id: 'home', label: 'Accueil', icon: HomeIcon, c: 'var(--tx)' },
+  { id: 'home', label: 'Accueil', icon: HomeIcon, c: 'var(--c-lamp)' },
   { id: 'library', label: 'Collection', icon: LibIcon, c: 'var(--c-game)' },
   { id: 'suggest', label: 'Suggestions', icon: Sparkles, c: 'var(--c-suggest)' },
   { id: 'tools', label: 'Outils', icon: Dices, c: 'var(--c-tools)' },
@@ -32,7 +33,7 @@ const TABS: { id: Tab; label: string; icon: any; c: string }[] = [
 ];
 
 export default function App() {
-  const { mode } = useStore();
+  const { mode, settings } = useStore();
   const nav = useNav();
 
   // Bouton « retour » Android : ferme la feuille ouverte, sinon revient à l'accueil
@@ -56,6 +57,9 @@ export default function App() {
     })();
     return () => remove?.();
   }, []);
+
+  // Liste des modèles Gemini : vérifiée au plus une fois par jour
+  useEffect(() => { refreshModels(settings.geminiKey); }, [settings.geminiKey]);
 
   if (mode === 'loading') return <div style={{ height: '100%', display: 'grid', placeItems: 'center' }}><Spinner size={30} /></div>;
   if (mode === 'signedOut') return <Login />;
@@ -113,15 +117,22 @@ function GeminiStatus() {
 }
 
 /** File d'attente : complète les fiches ajoutées (Gemini + TMDB si clés, sinon TVmaze / Wikipédia gratuits). */
+const IMAGE_TRY = 2; // à augmenter quand la recherche d'image s'améliore : les jeux sans image sont réessayés une fois
 function Enricher() {
   const { items, settings, updateItem } = useStore();
   const busy = useRef(false);
   const [current, setCurrent] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const needsAi = (i: Item) => !i.enriched && !i.enrichError && !!settings.geminiKey;
-  const pending = items.filter((i) => needsAi(i) || !i.freeLookupDone);
+  const needsImage = (i: Item) => i.kind === 'game' && !i.image && !!i.freeLookupDone && (i.imageTry || 0) < IMAGE_TRY;
+  // Gemini surchargé : on remet la fiche à plus tard au lieu de la marquer en échec
+  const later = useRef(new Map<string, number>());
+  const waiting = (i: Item) => (later.current.get(i.id) || 0) > Date.now();
+  const pending = items.filter((i) => (needsAi(i) && !waiting(i)) || !i.freeLookupDone || (needsImage(i) && !waiting(i)));
   const settingsRef = useRef(settings);
   settingsRef.current = settings;
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
 
   useEffect(() => {
     if (busy.current || !pending.length) return;
@@ -132,14 +143,17 @@ function Enricher() {
         setCurrent(it.title);
       let patch: Partial<Item> = {};
       let base: Item = it;
-      if (needsAi(it)) {
+      if (needsAi(it) && !waiting(it)) {
         try {
           const r = await enrich(settingsRef.current, it.kind, it.title, it.year ? `(${it.year})` : '');
           let tm = null;
           try { tm = await tmdbLookup(settingsRef.current, it.kind, r.originalTitle || r.title || it.title, r.year); } catch { /* TMDB optionnel */ }
           patch = { ...r, ...(tm || {}), title: r.title || it.title, image: tm?.image || it.image };
         } catch (e: any) {
-          if (!(e instanceof NoKeyError)) patch = { enrichError: e?.message || t('Erreur') };
+          if (e instanceof TransientError) {
+            later.current.set(it.id, Date.now() + 3 * 60e3);
+            setTimeout(() => setTick((x) => x + 1), 3 * 60e3 + 500);
+          } else if (!(e instanceof NoKeyError)) patch = { enrichError: e?.message || t('Erreur') };
         }
         base = { ...it, ...patch };
       }
@@ -157,7 +171,20 @@ function Enricher() {
           patch = { ...patch, ...extra };
         } catch { patch = { ...patch, freeLookupDone: true }; }
       }
-      await updateItem(it.id, patch);
+      // Jeu toujours sans image : recherche élargie (couvertures comprises)
+      const after = { ...it, ...patch };
+      if (needsImage(after) && !waiting(it)) {
+        const r = await autoGameImage(after);
+        if (r.image) patch = { ...patch, image: r.image, imageTry: IMAGE_TRY };
+        else if (!r.failed) patch = { ...patch, imageTry: IMAGE_TRY };
+        else if (!waiting(it)) { // hors ligne : on réessaiera
+          later.current.set(it.id, Date.now() + 3 * 60e3);
+          setTimeout(() => setTick((x) => x + 1), 3 * 60e3 + 500);
+        }
+      }
+      // Une photo ajoutée pendant la recherche a toujours priorité
+      if (patch.image && itemsRef.current.find((x) => x.id === it.id)?.image !== it.image) delete patch.image;
+      if (Object.keys(patch).length) await updateItem(it.id, patch);
       await sleep(300);
       } finally {
         // La file ne doit jamais se figer : même si updateItem lève, on libère busy.

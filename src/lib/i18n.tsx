@@ -28,7 +28,15 @@ const VOCAB_EN: Record<string, string> = {
   Thriller: 'Thriller', Horreur: 'Horror', Policier: 'Crime', Animation: 'Animation', Documentaire: 'Documentary', Historique: 'Historical',
   Familial: 'Family', Musical: 'Musical', Guerre: 'War', Western: 'Western', Téléréalité: 'Reality TV',
   Léger: 'Light', Intense: 'Intense', Réflexion: 'Thoughtful', Émouvant: 'Moving', 'Feel-good': 'Feel-good', Frissons: 'Chills', Épique: 'Epic', Cocooning: 'Cozy',
-  DVD: 'DVD', 'Blu-ray': 'Blu-ray', '4K': '4K', Numérique: 'Digital', Streaming: 'Streaming', Boîte: 'Box',
+  DVD: 'DVD', 'Blu-ray': 'Blu-ray', '4K': '4K', Médiéval: 'Medieval', Magie: 'Magic', Espace: 'Space', Nature: 'Nature', Animaux: 'Animals', Ville: 'City', Voyage: 'Travel', Mythologie: 'Mythology',
+  Enquête: 'Mystery', Pirates: 'Pirates', Cuisine: 'Food', Art: 'Art', 'Pop culture': 'Pop culture', 'Sans thème': 'No theme', 'Super-héros': 'Superheroes',
+  'Voyage dans le temps': 'Time travel', Braquage: 'Heist', Survie: 'Survival', 'Fin du monde': 'End of the world', Amitié: 'Friendship',
+  'Passage à l’âge adulte': 'Coming of age', 'Histoire vraie': 'True story', Médecine: 'Medical', Politique: 'Politics', Sport: 'Sports', Musique: 'Music',
+  'Robots et IA': 'Robots & AI', Monstres: 'Monsters', 'À deux': 'For two', 'Entre amis': 'With friends', 'En famille': 'With family',
+  'Soir de semaine': 'Weeknight', 'Dimanche pluvieux': 'Rainy Sunday', 'Temps des fêtes': 'Holidays', 'Avec des débutants': 'With beginners',
+  'Pour briser la glace': 'Icebreaker', 'En voyage': 'On the go', 'En fond': 'In the background', Marathon: 'Binge', 'Grand écran': 'Big screen',
+  Compétitif: 'Competitive', Équipes: 'Teams', Solo: 'Solo',
+  Numérique: 'Digital', Streaming: 'Streaming', Boîte: 'Box',
 };
 export const tv = (key: string) => (current === 'en' ? VOCAB_EN[key] ?? key : key);
 
@@ -54,7 +62,7 @@ export type Theme = 'dark' | 'light' | 'system';
 function applyTheme(th: Theme) {
   const dark = th === 'dark' || (th === 'system' && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0B0B10' : '#F3F4F8');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#15111F' : '#F1EFF7');
 }
 
 interface Ctx { lang: Lang; setLang: (l: Lang) => void; theme: Theme; setTheme: (t: Theme) => void }
