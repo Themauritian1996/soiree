@@ -55,3 +55,16 @@ export function readFileAsDataUrl(file: File): Promise<string> {
     r.readAsDataURL(file);
   });
 }
+
+/** Vignette d'une image distante (dataURL), pour la montrer à l'IA. */
+export function thumbData(url: string, max = 320): Promise<string> {
+  if (url.startsWith('data:')) return dataUrlToImage(url).then((i) => resize(i, max, 0.75));
+  return new Promise((res, rej) => {
+    const img = new Image();
+    const timer = setTimeout(() => rej(new Error('délai')), 12000);
+    img.crossOrigin = 'anonymous';
+    img.onload = () => { clearTimeout(timer); try { res(resize(img, max, 0.75)); } catch (e) { rej(e); } };
+    img.onerror = () => { clearTimeout(timer); rej(new Error('Image illisible')); };
+    img.src = url;
+  });
+}

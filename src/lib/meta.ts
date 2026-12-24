@@ -79,58 +79,108 @@ export async function wikipedia(kind: Kind, title: string, year?: number): Promi
 }
 
 // ---------------------------------------------------------------- Choix d'image
-export interface ImageHit { url: string; from: string }
-const GAME_PAGE = /jeu de (société|plateau|cartes|dés|rôle)|board ?game|card game|dice game|tabletop|party game/i;
+/** Version de la recherche automatique : à augmenter quand elle s'améliore (les fiches sans bonne image sont alors reprises une fois). */
+export const IMAGE_TRY = 3;
+export interface ImageHit { url: string; from: string; title: string; score: number }
+/** score : 3 = bon titre et bonne sorte d'image (utilisable sans demander) · 2 = titre proche · 1 = photo libre, à choisir soi-même */
 
-/** Cherche plusieurs images possibles pour un titre. `failed` = au moins une source injoignable (réseau). */
-export async function findImages(kind: Kind, query: string, year?: number): Promise<{ hits: ImageHit[]; failed: boolean }> {
-  const q = query.trim();
-  let failed = false;
-  const safe = async (f: () => Promise<ImageHit[]>) => { try { return await f(); } catch { failed = true; return []; } };
-  const api = (host: string, params: string) => getJSON(`https://${host}/w/api.php?action=query&format=json&origin=*&${params}`);
-  const words = { fr: { game: 'jeu de société', movie: 'film', series: 'série télévisée' }, en: { game: 'board game', movie: 'film', series: 'TV series' } } as const;
+const COMMONS = /upload\.wikimedia\.org\/wikipedia\/commons\//;
+/** Photo libre de Wikimedia Commons : rarement la boîte ou l'affiche (plateau sur une table, acteur, logo…). */
+export const isLoosePhoto = (u?: string | null) => !!u && COMMONS.test(u);
+/** Image posée par la recherche fautive de la v1.16, ou photo libre : à remplacer si on trouve la vraie. */
+export const isSuspectImage = (i: Pick<Item, 'image' | 'imageTry'>) => isLoosePhoto(i.image) || (i.imageTry === 2 && /upload\.wikimedia\.org/.test(i.image || ''));
 
-  const wiki = (l: 'fr' | 'en') => safe(async () => {
-    const d = await api(`${l}.wikipedia.org`, `generator=search&gsrsearch=${encodeURIComponent(`${q} ${words[l][kind]}${year && kind !== 'game' ? ` ${year}` : ''}`)}&gsrlimit=5&prop=pageimages|extracts&piprop=thumbnail|original&pilicense=any&pithumbsize=600&exintro=1&explaintext=1&exsentences=3&exlimit=5`);
-    const pages = (Object.values(d?.query?.pages || {}) as any[]).sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
-      .filter((p) => kind !== 'game' || GAME_PAGE.test(`${p.title} ${p.extract || ''}`));
-    const main = pages.map((p) => ({ url: cleanImg(p.thumbnail?.source || p.original?.source) || '', from: String(p.title) }));
-    if (!pages[0]) return main;
-    // Les autres images de la meilleure page (boîte, matériel, plateau…)
-    const more = await safe(async () => {
-      const m = await api(`${l}.wikipedia.org`, `generator=images&titles=${encodeURIComponent(pages[0].title)}&gimlimit=20&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=600`);
-      return (Object.values(m?.query?.pages || {}) as any[]).map((p) => p.imageinfo?.[0])
-        .filter((i) => i && /jpeg|png|webp/.test(i.mime) && i.width >= 200 && i.height >= 200)
-        .map((i) => ({ url: cleanImg(i.thumburl || i.url) || '', from: String(pages[0].title) }));
-    });
-    return [...main, ...more];
-  });
-  const commons = () => safe(async () => {
-    const d = await api('commons.wikimedia.org', `generator=search&gsrnamespace=6&gsrsearch=${encodeURIComponent(`${q} ${words.en[kind]}`)}&gsrlimit=8&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=600`);
-    return (Object.values(d?.query?.pages || {}) as any[]).sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).filter((p) => /jpeg|png|webp/.test(p.imageinfo?.[0]?.mime || ''))
-      .map((p) => ({ url: cleanImg(p.imageinfo[0].thumburl || p.imageinfo[0].url) || '', from: 'Wikimedia Commons' }));
-  });
-  const maze = async (): Promise<ImageHit[]> => { const s = await tvmaze(q); return s?.image ? [{ url: s.image, from: 'TVmaze' }] : []; };
-
-  const parts = await Promise.all([kind === 'series' ? maze() : [], wiki('en'), wiki('fr'), kind === 'game' ? commons() : []]);
-  const seen = new Set<string>();
-  const hits = parts.flat().filter((h) => h.url && !seen.has(h.url) && !!seen.add(h.url)).slice(0, 18);
-  return { hits, failed };
+/** GET JSON. Dans l'APK, passe par le réseau natif : certaines sources refusent les pages web. */
+async function getAny(url: string): Promise<any> {
+  const { Capacitor, CapacitorHttp } = await import('@capacitor/core');
+  if (!Capacitor.isNativePlatform()) return getJSON(url);
+  const r = await CapacitorHttp.get({ url, headers: { Accept: 'application/json' }, connectTimeout: 12000, readTimeout: 12000 });
+  if (r.status < 200 || r.status >= 300) throw new Error(`HTTP ${r.status}`);
+  return typeof r.data === 'string' ? JSON.parse(r.data) : r.data;
 }
 
-/** Meilleure image automatique d'un jeu : seulement une page dont le titre correspond vraiment. */
-export async function autoGameImage(item: Pick<Item, 'title' | 'originalTitle' | 'loc'>): Promise<{ image?: string; failed: boolean }> {
-  const names = [...new Set([item.originalTitle, item.loc?.en?.title, item.title].filter((x): x is string => !!x))];
-  let failed = false;
-  for (const n of names) {
-    const r = await findImages('game', n);
-    failed ||= r.failed;
-    const want = norm(n);
-    const hit = r.hits.find((h) => { const f = norm(h.from.replace(/\(.*?\)/g, '')); return f === want; });
-    if (hit) return { image: hit.url, failed };
+const EDITION = /\b(the board game|board game|the game|jeu de societe|new|nouvelle|second|2nd|3rd|4th|5th|2e|3e|revised|updated|english|french|anglais|francais|bilingual|bilingue|multilingual|version|edition|vf|en|fr)\b/g;
+const EXTRA = /\b(expansion|extension|promo|pack|sleeves?|organi[sz]er|insert|playmat|mat|tokens?|coins?|dice tower|puzzle|upgrade|accessor\w+|scorepad|xxl|soundtrack|video game|jeu video|disambiguation|homonymie|franchise|season \d+)\b/;
+const bare = (s: string) => norm(s.replace(/\(.*?\)|\[.*?\]/g, ' '));
+const core = (s: string) => bare(s).replace(EDITION, ' ').replace(/\s+/g, ' ').trim() || bare(s);
+
+/** Le titre trouvé est-il bien celui cherché ? 3 = même titre, 2 = proche, 0 = autre chose. */
+export function titleScore(found: string, wanted: string[]): number {
+  const f = core(found), full = norm(found);
+  let best = 0;
+  for (const w of wanted) {
+    const c = core(w);
+    if (!c) continue;
+    if (EXTRA.test(full) && !EXTRA.test(norm(w))) { if (f.includes(c)) best = Math.max(best, 1); continue; }
+    if (f === c) return 3;
+    if (` ${f} `.startsWith(` ${c} `) || ` ${c} `.startsWith(` ${f} `)) best = Math.max(best, 2);
   }
-  return { failed };
+  return best;
 }
+
+const SHOPS: [string, string][] = [['www.boardgamebliss.com', 'Board Game Bliss'], ['store.401games.ca', '401 Games']];
+
+/** Cherche les couvertures possibles d'un titre (`names` : titre original, anglais, français), les plus sûres d'abord. */
+export async function findImages(kind: Kind, names: string[], year?: number): Promise<{ hits: ImageHit[]; failed: boolean }> {
+  const wanted = [...new Set(names.map((n) => n.trim()).filter(Boolean))].slice(0, 3);
+  let failed = false;
+  const safe = async (f: () => Promise<ImageHit[]>, optional = false) => { try { return await f(); } catch { if (!optional) failed = true; return []; } };
+  const yearOk = (y?: number) => !year || !y || Math.abs(y - year) <= 1;
+  const { Capacitor } = await import('@capacitor/core');
+  const native = Capacitor.isNativePlatform();
+
+  // Jeux : la photo du produit en boutique EST la boîte
+  const shop = (q: string, [host, from]: [string, string]) => safe(async () => {
+    const d = await getAny(`https://${host}/search/suggest.json?q=${encodeURIComponent(q)}&resources[type]=product&resources[limit]=8`);
+    return (d?.resources?.results?.products || []).filter((p: any) => p?.image || p?.featured_image?.url).map((p: any): ImageHit => ({
+      url: String(p.featured_image?.url || p.image).replace(/([?&])width=\d+/, '$1') + (/\?/.test(p.featured_image?.url || p.image) ? '&' : '?') + 'width=700',
+      from, title: String(p.title), score: titleScore(String(p.title), wanted),
+    })).filter((h: ImageHit) => h.score > 0);
+  }, !native); // le site web n'a pas toujours le droit de lire ces boutiques
+
+  // Films : affiche officielle chez Apple
+  const apple = (q: string) => safe(async () => {
+    const d = await getAny(`https://itunes.apple.com/search?term=${encodeURIComponent(q)}&media=movie&entity=movie&country=CA&limit=8`);
+    return (d?.results || []).filter((r: any) => r.artworkUrl100).map((r: any): ImageHit => {
+      const s = titleScore(r.trackName || '', wanted);
+      return { url: r.artworkUrl100.replace(/\/\d+x\d+(bb)?\./, '/600x900bb.'), from: 'Apple TV', title: r.trackName, score: s === 3 && !yearOk(r.releaseDate ? +r.releaseDate.slice(0, 4) : undefined) ? 1 : s };
+    }).filter((h: ImageHit) => h.score > 0);
+  }, true);
+
+  const maze = (q: string) => safe(async () => {
+    const d = await getAny(`https://api.tvmaze.com/search/shows?q=${encodeURIComponent(q)}`);
+    return (d || []).filter((r: any) => r.show?.image).slice(0, 6).map((r: any): ImageHit => {
+      const s = titleScore(r.show.name || '', wanted);
+      return { url: r.show.image.original || r.show.image.medium, from: 'TVmaze', title: r.show.name, score: s === 3 && !yearOk(r.show.premiered ? +r.show.premiered.slice(0, 4) : undefined) ? 1 : s };
+    }).filter((h: ImageHit) => h.score > 0);
+  });
+
+  // Wikipédia : les images hébergées par la version anglaise sont les vraies couvertures et affiches ; celles de Commons, des photos libres
+  const word = { game: 'board game', movie: 'film', series: 'TV series' }[kind];
+  const isKind = { game: /game|jeu/i, movie: /film|movie/i, series: /series|anime|sitcom|miniseries|television/i }[kind];
+  const wiki = (q: string) => safe(async () => {
+    const d = await getAny(`https://en.wikipedia.org/w/api.php?action=query&format=json&origin=*&generator=search&gsrsearch=${encodeURIComponent(`${q} ${word}${year && kind !== 'game' ? ` ${year}` : ''}`)}&gsrlimit=6&prop=pageimages|description&piprop=thumbnail|original&pilicense=any&pithumbsize=600`);
+    return (Object.values(d?.query?.pages || {}) as any[]).sort((a, b) => (a.index ?? 0) - (b.index ?? 0)).flatMap((p): ImageHit[] => {
+      const url = cleanImg(p.thumbnail?.source || p.original?.source);
+      const about = `${p.title} ${p.description || ''}`;
+      const s = titleScore(p.title, wanted);
+      if (!url || !s || !isKind.test(about) || /video game/i.test(p.description || '')) return [];
+      const y = +(String(p.description || '').match(/\b(19|20)\d\d\b/)?.[0] || 0) || undefined;
+      return [{ url, from: 'Wikipédia', title: p.title, score: isLoosePhoto(url) || (kind !== 'game' && !yearOk(y)) ? 1 : s }];
+    });
+  });
+
+  const parts = await Promise.all(wanted.flatMap((q) => [
+    ...(kind === 'game' ? SHOPS.map((s) => shop(q, s)) : kind === 'movie' ? [apple(q)] : [maze(q)]), wiki(q),
+  ]));
+  const seen = new Set<string>();
+  const hits = parts.flat().filter((h) => !seen.has(h.url) && !!seen.add(h.url));
+  hits.sort((a, b) => b.score - a.score); // tri stable : à score égal, boutique / affiche avant Wikipédia
+  return { hits: hits.slice(0, 18), failed };
+}
+
+export const namesOf = (item: Pick<Item, 'title' | 'originalTitle' | 'loc'>) =>
+  [...new Set([item.originalTitle, item.loc?.en?.title, item.title].filter((x): x is string => !!x && !!x.trim()))];
 
 /** Complète une fiche avec les sources gratuites (ne remplace pas ce qui existe). */
 export async function freeLookup(item: Pick<Item, 'kind' | 'title' | 'year' | 'originalTitle'>): Promise<Partial<Item>> {
@@ -139,9 +189,10 @@ export async function freeLookup(item: Pick<Item, 'kind' | 'title' | 'year' | 'o
     const tv = (await tvmaze(item.originalTitle || item.title)) || (item.originalTitle ? await tvmaze(item.title) : null);
     if (tv) Object.assign(out, tv);
   }
-  if (!out.image || !out.wikiUrl) {
+  if (!out.wikiUrl) {
     const w = await wikipedia(item.kind, item.originalTitle || item.title, item.year);
-    if (w) { if (!out.image) out.image = w.image; out.wikiUrl = w.wikiUrl; out.wikiSummary = w.wikiSummary; }
+    // Pas d'image d'ici : la page peut être celle d'un autre titre. findImages() vérifie le titre et la sorte d'image.
+    if (w) { out.wikiUrl = w.wikiUrl; out.wikiSummary = w.wikiSummary; }
   }
   return out;
 }

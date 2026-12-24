@@ -2,6 +2,7 @@ import { API, chainFor, coolDown, markDead, noThinking, thinkingFor, type AiTask
 import type { Facets, Item, Kind, Lang, LocText, Profile, Settings } from './types';
 import { GAME_CATEGORIES, MEDIA_GENRES, MOODS, PLAY_STYLES, occasionsFor, themesFor } from './vocab';
 import { sleep } from './util';
+import { thumbData } from './image';
 import { getLang, L, t } from './i18n';
 
 export class NoKeyError extends Error {
@@ -261,6 +262,20 @@ export async function translateItem(settings: Settings, item: Item, to: Lang): P
   const prompt = `Translate this ${item.kind === 'game' ? 'board-game' : item.kind === 'movie' ? 'movie' : 'TV series'} sheet into ${langName(to)}. For "title", use the official ${to === 'en' ? 'English' : 'French'} title of "${item.originalTitle || item.title}" if it exists. Keep the exact same JSON structure, answer ONLY with JSON.
 ${JSON.stringify(src)}`;
   return cleanLoc(await callJSON<any>(settings, 'fast', [{ text: prompt }], 0.2)) || {};
+}
+
+// ---------------------------------------------------------------- Vérifier une couverture
+/** Montre les images à l'IA : renvoie l'index de la vraie boîte / affiche, ou -1 si aucune. */
+export async function pickCover(settings: Settings, item: Pick<Item, 'kind' | 'title' | 'originalTitle' | 'year' | 'loc'>, urls: string[]): Promise<number> {
+  const small = await Promise.all(urls.slice(0, 7).map((u) => thumbData(u.replace('width=700', 'width=320')).catch(() => null)));
+  const ok = small.map((data, i) => ({ data, i })).filter((x): x is { data: string; i: number } => !!x.data);
+  if (!ok.length) throw new Error('images');
+  const what = item.kind === 'game' ? 'front box cover of the board game' : item.kind === 'movie' ? 'official poster or disc cover of the movie' : 'official poster or box cover of the TV series';
+  const names = [...new Set([item.originalTitle, item.loc?.en?.title, item.title].filter(Boolean))].map((n) => `"${n}"`).join(' / ');
+  const parts: Part[] = ok.flatMap((x, k): Part[] => [{ text: `Image ${k + 1}:` }, imgPart(x.data)]);
+  parts.push({ text: `Which image is the ${what} ${names}${item.year ? ` (${item.year})` : ''}? It must be that exact title (any edition or language), not an expansion, spin-off, accessory, soundtrack, person, logo alone, or a photo of components on a table. If none qualifies, answer 0. Answer ONLY with JSON: {"n":0}` });
+  const n = Number((await callJSON<{ n: number }>(settings, 'vision', parts, 0)).n);
+  return n >= 1 && n <= ok.length ? ok[n - 1].i : -1;
 }
 
 // ---------------------------------------------------------------- Quiz

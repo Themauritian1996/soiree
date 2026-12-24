@@ -3,7 +3,7 @@ import { Camera, Images, Search } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { Sheet, Spinner, useToast } from './ui';
 import type { Item } from '../lib/types';
-import { findImages, type ImageHit } from '../lib/meta';
+import { findImages, IMAGE_TRY, namesOf, type ImageHit } from '../lib/meta';
 import { tmdbLookup } from '../lib/tmdb';
 import { fileToImage, resize } from '../lib/image';
 import { KIND_META } from '../lib/vocab';
@@ -14,7 +14,7 @@ import { t, ti } from '../lib/i18n';
 export default function ImagePicker({ item, onClose }: { item: Item; onClose: () => void }) {
   const { updateItem, settings } = useStore();
   const toast = useToast();
-  const [q, setQ] = useState(item.originalTitle || item.loc?.en?.title || item.title);
+  const [q, setQ] = useState(namesOf(item)[0]);
   const [hits, setHits] = useState<ImageHit[]>([]);
   const [bad, setBad] = useState<string[]>([]);
   const [state, setState] = useState<'busy' | 'done' | 'offline'>('busy');
@@ -27,18 +27,19 @@ export default function ImagePicker({ item, onClose }: { item: Item; onClose: ()
     const id = ++run.current;
     setState('busy'); setHits([]); setBad([]);
     const [free, tm] = await Promise.all([
-      findImages(item.kind, query, item.year),
+      // Titre de départ : on cherche aussi sous ses autres noms (original, anglais, français)
+      findImages(item.kind, query === namesOf(item)[0] ? namesOf(item) : [query], item.year),
       item.kind === 'game' ? null : tmdbLookup(settings, item.kind, query, item.year).catch(() => null),
     ]);
     if (id !== run.current) return;
-    const all = [...(tm?.image ? [{ url: tm.image, from: 'TMDB' }] : []), ...free.hits];
+    const all = [...(tm?.image ? [{ url: tm.image, from: 'TMDB', title: query, score: 3 }] : []), ...free.hits];
     setHits(all);
     setState(!all.length && free.failed ? 'offline' : 'done');
   };
   useEffect(() => { search(q); return () => { run.current++; }; }, []);
 
   const save = async (image: string) => {
-    updateItem(item.id, { image }).catch((e) => toast(e?.message || t('Erreur'), true)); // sans attendre : marche aussi hors ligne
+    updateItem(item.id, { image, imageTry: IMAGE_TRY }).catch((e) => toast(e?.message || t('Erreur'), true)); // sans attendre : marche aussi hors ligne
     toast(t('Image mise à jour')); onClose();
   };
   const onFile = async (f?: File) => {
@@ -60,9 +61,9 @@ export default function ImagePicker({ item, onClose }: { item: Item; onClose: ()
         {shown.length > 0 && (
           <div className="pick-grid">
             {shown.map((h) => (
-              <button key={h.url} onClick={() => save(h.url)} aria-label={t('Choisir cette image ({from})', { from: h.from })}>
+              <button key={h.url} onClick={() => save(h.url)} aria-label={t('Choisir cette image ({from})', { from: `${h.title}, ${h.from}` })}>
                 <img src={h.url} alt="" loading="lazy" onError={() => setBad((b) => [...b, h.url])} />
-                <span className="ellipsis">{h.from}</span>
+                <span className="ellipsis">{h.title}</span><small className="ellipsis">{h.from}</small>
               </button>
             ))}
           </div>

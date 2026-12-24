@@ -484,7 +484,8 @@ body.kb-open .nav, body.kb-open .fab, body.kb-open .float-pill { display: none; 
 .pick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .pick-grid button { min-width: 0; text-align: left; }
 .pick-grid img { width: 100%; aspect-ratio: 1; object-fit: contain; background: var(--s2); border-radius: 12px; }
-.pick-grid span { display: block; font-size: 12px; color: var(--tx2); margin-top: 4px; }
+.pick-grid span, .pick-grid small { display: block; font-size: 12px; color: var(--tx); margin-top: 4px; }
+.pick-grid small { color: var(--tx2); margin-top: 0; }
 
 /* Boîte sans image : carton uni, teinte propre au titre, liseré comme un couvercle */
 .cover .gen { background: color-mix(in srgb, var(--ga) 34%, #2a1c3c); }

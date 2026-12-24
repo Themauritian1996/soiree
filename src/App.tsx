@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import { Home as HomeIcon, Library as LibIcon, Sparkles, Dices, Users, Loader2 } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { useStore } from './lib/store';
 import { useNav, type Tab } from './lib/nav';
-import { enrich, NoKeyError, onGeminiStatus, TransientError } from './lib/gemini';
+import { enrich, pickCover, NoKeyError, onGeminiStatus, TransientError } from './lib/gemini';
 import { refreshModels } from './lib/models';
 import { tmdbLookup } from './lib/tmdb';
-import { autoGameImage, freeLookup } from './lib/meta';
+import { findImages, freeLookup, IMAGE_TRY, isSuspectImage, namesOf } from './lib/meta';
 import type { Item } from './lib/types';
 import { sleep } from './lib/util';
 import Login from './screens/Login';
@@ -117,14 +118,13 @@ function GeminiStatus() {
 }
 
 /** File d'attente : complète les fiches ajoutées (Gemini + TMDB si clés, sinon TVmaze / Wikipédia gratuits). */
-const IMAGE_TRY = 2; // à augmenter quand la recherche d'image s'améliore : les jeux sans image sont réessayés une fois
 function Enricher() {
   const { items, settings, updateItem } = useStore();
   const busy = useRef(false);
   const [current, setCurrent] = useState<string | null>(null);
   const [tick, setTick] = useState(0);
   const needsAi = (i: Item) => !i.enriched && !i.enrichError && !!settings.geminiKey;
-  const needsImage = (i: Item) => i.kind === 'game' && !i.image && !!i.freeLookupDone && (i.imageTry || 0) < IMAGE_TRY;
+  const needsImage = (i: Item) => (!i.image || isSuspectImage(i)) && !!i.freeLookupDone && (i.imageTry || 0) < IMAGE_TRY;
   // Gemini surchargé : on remet la fiche à plus tard au lieu de la marquer en échec
   const later = useRef(new Map<string, number>());
   const waiting = (i: Item) => (later.current.get(i.id) || 0) > Date.now();
@@ -171,12 +171,26 @@ function Enricher() {
           patch = { ...patch, ...extra };
         } catch { patch = { ...patch, freeLookupDone: true }; }
       }
-      // Jeu toujours sans image : recherche élargie (couvertures comprises)
-      const after = { ...it, ...patch };
-      if (needsImage(after) && !waiting(it)) {
-        const r = await autoGameImage(after);
-        if (r.image) patch = { ...patch, image: r.image, imageTry: IMAGE_TRY };
-        else if (!r.failed) patch = { ...patch, imageTry: IMAGE_TRY };
+      // Sans vraie couverture : on cherche la boîte ou l'affiche, titre vérifié
+      const after: Item = { ...it, ...patch };
+      // Nouveau film scanné : une affiche vaut mieux que le recadrage de la photo
+      const cropOfNew = !it.freeLookupDone && it.kind !== 'game' && !!after.image?.startsWith('data:');
+      if ((needsImage(after) || cropOfNew) && !waiting(it)) {
+        const r = await findImages(after.kind, namesOf(after), after.year);
+        let image: string | null | undefined = r.hits[0]?.score === 3 ? r.hits[0].url : undefined;
+        // Aucun titre identique : l'IA regarde les images proposées et tranche
+        if (!image && settingsRef.current.geminiKey && !cropOfNew) {
+          const wrong = it.imageTry === 2 && isSuspectImage(it) ? it.image! : undefined;
+          const urls = [...r.hits.map((h) => h.url), ...(wrong ? [wrong] : [])];
+          const n = urls.length ? await pickCover(settingsRef.current, after, urls).catch(() => null) : null;
+          if (n != null && n >= 0) image = urls[n];
+          else if (n === -1 && wrong) image = null; // posée par erreur en v1.16 : mieux vaut la boîte neutre
+        }
+        const web = !Capacitor.isNativePlatform();
+        if (image) patch = { ...patch, image, imageTry: IMAGE_TRY };
+        else if (image === null) patch = { ...patch, image: null as any, ...(web ? {} : { imageTry: IMAGE_TRY }) };
+        if (image) { /* trouvée */ } else if (web && after.kind === 'game') later.current.set(it.id, Infinity); // les boutiques ne répondent qu'à l'APK : on lui laisse son essai
+        else if (!r.failed || image === null) patch = { ...patch, imageTry: IMAGE_TRY };
         else if (!waiting(it)) { // hors ligne : on réessaiera
           later.current.set(it.id, Date.now() + 3 * 60e3);
           setTimeout(() => setTick((x) => x + 1), 3 * 60e3 + 500);
@@ -189,7 +203,7 @@ function Enricher() {
       for (const k of Object.keys(patch) as (keyof Item)[]) {
         const changed = JSON.stringify(fresh?.[k]) !== JSON.stringify(it[k]);
         const keep = k === 'title' ? retried
-          : k === 'image' ? !!it.image && (retried || !it.image.startsWith('data:'))
+          : k === 'image' ? !!it.image && !isSuspectImage(it) && (retried || !it.image.startsWith('data:'))
           : !['enriched', 'enrichError', 'freeLookupDone', 'imageTry', 'loc'].includes(k) && filled(it[k]);
         if (changed || keep) delete patch[k];
       }
