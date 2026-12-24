@@ -83,7 +83,7 @@ Onglet **Actions → APK + site web → Run workflow** (ou tout simplement pouss
 2. Optionnel : **clé TMDB** ([themoviedb.org/settings/api](https://www.themoviedb.org/settings/api)) pour les vraies affiches et la distribution exacte.
 3. **Profils → Foyer** : partage le code à ta conjointe ; elle se connecte puis *Rejoindre un autre foyer*.
 
-> Les clés Gemini/TMDB sont enregistrées dans le foyer (Firestore, lisible seulement par ses membres). Le modèle par défaut est `gemini-flash-latest` (toujours le Flash le plus récent) ; un autre peut être choisi dans Réglages.
+> Les clés Gemini/TMDB sont enregistrées dans le foyer (Firestore, lisible seulement par ses membres). Le modèle est choisi automatiquement selon la tâche, parmi ceux du forfait gratuit (`src/lib/models.ts`) ; la liste est lue en direct chez Google et un autre modèle peut être imposé dans Réglages.
 
 ---
 
@@ -95,6 +95,9 @@ npm run dev               # http://localhost:5173
 npm run build             # vérifie les types + construit dist/
 npm run build:preview     # démo autonome en un seul fichier HTML (dist-preview/)
 ```
+
+### Refonte v2
+Voir `docs/REFONTE-V2.md` (données, style, classement, IA, sauvegardes).
 
 ### Structure
 ```
