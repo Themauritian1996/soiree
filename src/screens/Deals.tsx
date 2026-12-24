@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ExternalLink, Tag } from 'lucide-react';
 import { Sheet, Spinner } from '../components/ui';
 import { useStore } from '../lib/store';
 import { fetchDeals, fmtPrice, type DealsFile } from '../lib/deals';
@@ -29,7 +29,7 @@ export default function Deals({ onClose }: { onClose: () => void }) {
   })();
 
   return (
-    <Sheet title={`🔥 ${t('Aubaines')}`} onClose={onClose}>
+    <Sheet title={t('Aubaines')} onClose={onClose} accent="var(--c-lamp)">
       {!data ? (
         <div className="center" style={{ padding: 40 }}>
           <Spinner size={26} />
@@ -37,31 +37,31 @@ export default function Deals({ onClose }: { onClose: () => void }) {
         </div>
       ) : data.deals.length === 0 ? (
         <div className="center" style={{ padding: '36px 20px' }}>
-          <div style={{ fontSize: 56, opacity: .35 }}>🔥</div>
+          <Tag size={44} color="var(--tx3)" style={{ margin: '0 auto' }} aria-hidden />
           <h3 className="mt12">{t('Aucune aubaine en cours')}</h3>
           <p className="muted small mt8">{t('La veille vérifie les prix tous les jours')}</p>
           <button className="btn mt20" onClick={onClose}>{t('Retour')}</button>
         </div>
       ) : (
-        <div className="col gap8">
+        <div className="col">
           {data.deals.map((d) => (
             <div key={d.id} className="card" style={{ textAlign: 'left' }}>
               <div className="row" style={{ justifyContent: 'space-between', gap: 8 }}>
                 <div style={{ minWidth: 0 }}>
-                  <b className="ellipsis">{d.title}</b>
+                  <h3>{d.title}</h3>
                   <div className="small muted">{d.store}</div>
                 </div>
                 {d.dropPct != null && d.dropPct > 0 && (
-                  <span className="chip" style={{ background: 'var(--c-game)', color: '#fff', fontWeight: 800 }}>-{d.dropPct} %</span>
+                  <span className="drop">-{d.dropPct} %</span>
                 )}
               </div>
               <div className="row mt8" style={{ alignItems: 'baseline', gap: 8 }}>
-                <span style={{ fontSize: 22, fontWeight: 800 }}>{fmtPrice(d.price)}</span>
+                <span className="price">{fmtPrice(d.price)}</span>
                 {d.regularPrice != null && d.regularPrice > d.price && (
                   <span className="muted" style={{ textDecoration: 'line-through' }}>{fmtPrice(d.regularPrice)}</span>
                 )}
               </div>
-              <button className="btn primary block mt12" onClick={() => openUrl(d.url)}>
+              <button className="btn block mt12" onClick={() => openUrl(d.url)}>
                 <ExternalLink size={16} /> {t('Voir l’offre')}
               </button>
             </div>

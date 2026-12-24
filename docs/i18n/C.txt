@@ -1,0 +1,48 @@
+Liste des modèles à jour
+Impossible d’actualiser la liste des modèles
+Sauvegarde illisible
+Restauré : {titres} titres, {profils} profils, {parties} parties
+Rien à restaurer : tout est déjà là
+Intelligence artificielle
+Choisir un modèle moi-même
+Nouveau
+Ce modèle est payant : Google peut facturer son utilisation sur ta clé. Le choisir quand même ?
+Annuler
+Choisir
+Actualiser la liste
+Liste vérifiée le {date}
+Liste pas encore vérifiée chez Google
+Dernier modèle utilisé : {name}
+Sauvegardes sur cet appareil
+Restaurer ajoute seulement ce qui manque. Rien n’est effacé ni remplacé.
+Aucune sauvegarde pour l’instant.
+Première sauvegarde
+Restaurer
+Ajouter au foyer « {home} » ce qui manque par rapport à cette sauvegarde de « {from} » ?
+Confirmer
+Connexion requise pour restaurer.
+{n} titre
+{n} titres
+Automatique (recommandé)
+Rapide
+Précis
+Le meilleur modèle gratuit pour chaque tâche.
+Réponses plus vives, un peu moins détaillées.
+Réfléchit davantage, donc plus lent.
+Gratuit
+Payant
+À l’ouverture
+Hebdomadaire
+Avant une déconnexion
+Avant de changer de foyer
+Avant une synchronisation
+Avant un import
+Le meilleur Flash : photos, fiches, conseils
+Génération 4, version légère
+Équilibré, bon plan B
+Le plus rapide
+Rapide, génération précédente
+Très puissant
+Le plus puissant
+Puissant, un peu moins cher
+Raisonnement poussé

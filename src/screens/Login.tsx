@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Mail } from 'lucide-react';
+import { Mail, Dices, Clapperboard, Tv } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { firebaseEnabled, signInGoogle, signInEmail, resetPassword, authErrorFr } from '../lib/firebase';
 import { useToast, Spinner } from '../components/ui';
@@ -24,16 +24,15 @@ export default function Login() {
   };
 
   return (
-    <div className="page" style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', minHeight: '100%', maxWidth: 440, margin: '0 auto', paddingBottom: 40 }}>
-      <div className="login-bg">
-        <i style={{ width: 300, height: 300, background: 'var(--c-game)', top: -80, left: -100 }} />
-        <i style={{ width: 280, height: 280, background: 'var(--c-movie)', top: '35%', right: -120, animationDelay: '-4s' }} />
-        <i style={{ width: 240, height: 240, background: 'var(--c-series)', bottom: -60, left: '20%', animationDelay: '-8s' }} />
+    <div className="page login">
+      <div className="login-lang"><LangSwitch compact /></div>
+      <div className="stage-boxes" aria-hidden>
+        <span style={{ '--tone': 'var(--c-movie)' } as any}><Clapperboard /></span>
+        <span style={{ '--tone': 'var(--c-game)' } as any}><Dices /></span>
+        <span style={{ '--tone': 'var(--c-series)' } as any}><Tv /></span>
       </div>
-      <div style={{ position: 'absolute', top: 'calc(var(--safe-t) + 16px)', right: 16 }}><LangSwitch compact /></div>
-      <div style={{ fontSize: 64, lineHeight: 1, marginBottom: 18 }}>🎲🍿</div>
-      <h1 style={{ fontSize: 44 }}>Soirée</h1>
-      <p className="muted mt8" style={{ fontSize: 16, maxWidth: 330 }}>
+      <h1>Soirée</h1>
+      <p className="muted login-lead">
         {t('Ta collection de jeux, films et séries — et le bon choix pour ce soir, selon qui est là.')}
       </p>
 

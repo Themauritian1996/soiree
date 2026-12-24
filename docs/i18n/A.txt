@@ -1,0 +1,51 @@
+Trié par : {x}
+Rangé par : {x}
+Filtres
+Tout effacer
+Trier par
+Ranger par
+{n} jeu
+{n} jeux
+{n} film
+{n} films
+{n} série
+{n} séries
+Trouver une image
+Voir l’image
+Thèmes
+Occasions
+Style de jeu
+Franchise
+Envoyer
+8+ joueurs
+{n} min ou moins
+Années {n}
+Jamais joué
+Jamais vu
+Retirer le filtre {f}
+Durée maximale
+Voir {n} jeu
+Voir {n} jeux
+Voir {n} film
+Voir {n} films
+Voir {n} série
+Voir {n} séries
+Classement en cours : {done} sur {total}
+Arrêt…
+Arrêter
+Classement interrompu :
+Classer
+Masquer
+{n} titre mieux classé.
+{n} titres mieux classés.
+{n} titre reste incomplet.
+{n} titres restent incomplets.
+{n} titre à mieux classer
+{n} titres à mieux classer
+Sans franchise
+Jamais joués
+Déjà joués
+Jamais vus
+Occasion
+Thème
+Sans rangement

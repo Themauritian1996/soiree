@@ -32,19 +32,19 @@ export default function AddManual({ kind: initial, onClose }: { kind: Kind; onCl
 
   return (
     <Sheet title={t('Ajouter à la main')} onClose={onClose} accent={KIND_META[kind].color}>
-      <Seg value={kind} onChange={(k) => { setKind(k); setFormat(k === 'game' ? 'Boîte' : 'DVD'); }} options={(['game', 'movie', 'series'] as Kind[]).map((k) => ({ v: k, label: `${KIND_META[k].emoji} ${KIND_META[k].label}`, c: KIND_META[k].color }))} />
+      <Seg value={kind} onChange={(k) => { setKind(k); setFormat(k === 'game' ? 'Boîte' : 'DVD'); }} options={(['game', 'movie', 'series'] as Kind[]).map((k) => ({ v: k, label: KIND_META[k].label, c: KIND_META[k].color }))} />
       <div className="field mt12">
         <label>{t('Un titre par ligne')}</label>
         <textarea className="input" rows={6} autoFocus placeholder={kind === 'game' ? 'Catan\nAzul\nLes Aventuriers du Rail' : kind === 'movie' ? 'Inception\nIncendies' : 'Breaking Bad\nThe Office'} value={text} onChange={(e) => setText(e.target.value)} />
       </div>
       {kind !== 'game' && !wish && (
-        <div className="chips mt12">
+        <div className="chips add-chips mt12">
           {FORMATS.map((f) => <button key={f} className={`chip ${format === f ? 'on' : ''}`} onClick={() => setFormat(f)}>{tv(f)}</button>)}
         </div>
       )}
       <div className="row between mt20">
         <span className="small">{kind === 'game' ? t('Liste de souhaits (pas encore à la maison)') : t('À voir (pas dans la collection)')}</span>
-        <button className={`toggle ${wish ? 'on' : ''}`} onClick={() => setWish(!wish)} />
+        <button className={`toggle toggle-hit ${wish ? 'on' : ''}`} role="switch" aria-checked={wish} onClick={() => setWish(!wish)} />
       </div>
       {!settings.geminiKey && <p className="tiny dim mt12">{t('Sans clé Gemini, les fiches (règles, acteurs, fun facts) ne se rempliront pas automatiquement.')}</p>}
       <button className="btn primary block mt20" disabled={!titles.length} onClick={save}>{t('Ajouter')} {titles.length || ''}</button>

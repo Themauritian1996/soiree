@@ -43,11 +43,12 @@ export default function LogPlay({ item, onClose }: { item: Item; onClose: () => 
 
   return (
     <Sheet title={isGame ? t('Noter une partie') : t('Noter un visionnement')} onClose={onClose} accent={isGame ? 'var(--c-game)' : 'var(--c-movie)'}>
+      <div className="log-play">
       <p className="muted small" style={{ marginTop: -8, marginBottom: 14 }}>{ti(item)}</p>
-      <div className="eyebrow">{isGame ? t('Joueurs') : t('Avec qui ?')}</div>
+      <h4 className="log-label">{isGame ? t('Joueurs') : t('Avec qui ?')}</h4>
       <div className="chips mt8">
         {profiles.map((p) => (
-          <button key={p.id} className={`chip ${players.includes(p.id) ? 'on' : ''}`} style={{ '--accent': p.color, height: 40, paddingLeft: 6 } as any} onClick={() => setPlayers(toggle(players, p.id))}>
+          <button key={p.id} className={`chip ${players.includes(p.id) ? 'on' : ''}`} style={{ '--accent': p.color, paddingLeft: 6 } as any} onClick={() => setPlayers(toggle(players, p.id))}>
             <Avatar p={p} size="sm" /> {p.name}
           </button>
         ))}
@@ -56,14 +57,14 @@ export default function LogPlay({ item, onClose }: { item: Item; onClose: () => 
 
       {isGame && everyone.length > 0 && (
         <>
-          <div className="eyebrow mt20">{t('Qui a gagné ?')}</div>
+          <h4 className="log-label mt20">{t('Qui a gagné ?')}</h4>
           <div className="col mt8" style={{ gap: 6 }}>
             {everyone.map((id) => (
               <div key={id} className="row" style={{ gap: 8 }}>
                 <button className={`chip grow ${winners.includes(id) ? 'on' : ''}`} style={{ '--accent': 'var(--c-suggest)', justifyContent: 'flex-start' } as any} onClick={() => setWinners(toggle(winners, id))}>
                   {winners.includes(id) ? <Trophy size={14} /> : null} {nameOf(id)}
                 </button>
-                <input className="input" style={{ width: 90, height: 36 }} inputMode="numeric" placeholder={t('Score')} value={scores[id] || ''} onChange={(e) => setScores({ ...scores, [id]: e.target.value })} />
+                <input className="input score" inputMode="numeric" placeholder={t('Score')} value={scores[id] || ''} onChange={(e) => setScores({ ...scores, [id]: e.target.value })} />
               </div>
             ))}
           </div>
@@ -76,6 +77,7 @@ export default function LogPlay({ item, onClose }: { item: Item; onClose: () => 
       </div>
       <textarea className="input mt12" rows={2} placeholder={t('Notes (variante, moments drôles…)')} value={notes} onChange={(e) => setNotes(e.target.value)} />
       <button className="btn primary block mt20" onClick={save}><Check size={18} /> {t('Enregistrer')}</button>
+      </div>
     </Sheet>
   );
 }

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Lock, Unlock, RotateCcw, Plus, Minus, Trash2, Play, Pause, Crown, Shuffle, X, Pencil, ArrowUpDown } from 'lucide-react';
+import { Lock, Unlock, RotateCcw, Plus, Minus, Trash2, Play, Pause, Crown, Shuffle, X, Pencil, ArrowUpDown, Dices, Trophy, Hash, Hourglass, Fingerprint, Users, NotebookPen, Popcorn, Coins, Delete } from 'lucide-react';
 import { useNav, type ToolId } from '../lib/nav';
 import { useStore } from '../lib/store';
 import { Sheet, Stepper, Toggle } from '../components/ui';
@@ -36,15 +36,15 @@ function usePersist<T>(key: string, init: T): [T, (v: T | ((p: T) => T)) => void
   return [v, setV];
 }
 
-const TOOLS: { id: ToolId; title: string; desc: string; emoji: string; g: [string, string] }[] = [
-  { id: 'dice', title: 'Dés', desc: 'd4 à d100, dés personnalisés, pile ou face', emoji: '🎲', g: ['#34D399', '#0EA5E9'] },
-  { id: 'score', title: 'Feuille de score', desc: 'Pointage par joueur, manches', emoji: '🏆', g: ['#F59E0B', '#EF4444'] },
-  { id: 'counters', title: 'Compteurs', desc: 'Ressources, points de vie, jetons…', emoji: '🧮', g: ['#8B5CF6', '#EC4899'] },
-  { id: 'timer', title: 'Minuterie', desc: 'Sablier, temps par tour', emoji: '⏳', g: ['#22D3EE', '#6366F1'] },
-  { id: 'chooser', title: 'Premier joueur', desc: 'Tout le monde pose un doigt !', emoji: '👆', g: ['#EC4899', '#F97316'] },
-  { id: 'teams', title: 'Équipes', desc: 'Former des équipes au hasard', emoji: '🤝', g: ['#A3E635', '#10B981'] },
-  { id: 'stats', title: 'Journal & stats', desc: 'Parties, gagnants, prêts', emoji: '📒', g: ['#6366F1', '#8B5CF6'] },
-  { id: 'night', title: 'Soirée cinéma', desc: 'Minuterie d’entracte, popcorn, mode nuit', emoji: '🍿', g: ['#EF4444', '#F59E0B'] },
+const TOOLS: { id: ToolId; title: string; desc: string; icon: typeof Dices; c: string }[] = [
+  { id: 'dice', title: 'Dés', desc: 'd4 à d100, dés personnalisés, pile ou face', icon: Dices, c: 'var(--c-game)' },
+  { id: 'score', title: 'Feuille de score', desc: 'Pointage par joueur, manches', icon: Trophy, c: 'var(--c-lamp)' },
+  { id: 'counters', title: 'Compteurs', desc: 'Ressources, points de vie, jetons…', icon: Hash, c: 'var(--c-movie)' },
+  { id: 'timer', title: 'Minuterie', desc: 'Sablier, temps par tour', icon: Hourglass, c: 'var(--c-series)' },
+  { id: 'chooser', title: 'Premier joueur', desc: 'Tout le monde pose un doigt !', icon: Fingerprint, c: 'var(--c-profile)' },
+  { id: 'teams', title: 'Équipes', desc: 'Former des équipes au hasard', icon: Users, c: 'var(--c-tools)' },
+  { id: 'stats', title: 'Journal & stats', desc: 'Parties, gagnants, prêts', icon: NotebookPen, c: 'var(--c-movie)' },
+  { id: 'night', title: 'Soirée cinéma', desc: 'Minuterie d’entracte, popcorn, mode nuit', icon: Popcorn, c: 'var(--c-game)' },
 ];
 
 export default function Tools() {
@@ -52,12 +52,11 @@ export default function Tools() {
   return (
     <div className="page">
       <div className="top"><div><h1>{tr('Outils de jeu')}</h1><div className="sub">{tr('Tout ce qu’il faut autour de la table')}</div></div></div>
-      <div className="grid2 grid-auto">
+      <div className="tool-grid">
         {TOOLS.map((t) => (
-          <button key={t.id} className="hero-card" style={{ '--g1': t.g[0], '--g2': t.g[1], minHeight: 150 } as any} onClick={() => nav.push({ t: 'tool', tool: t.id })}>
-            <span className="big-emoji" style={{ fontSize: 64 }}>{t.emoji}</span>
-            <span />
-            <div><h3>{tr(t.title)}</h3><p style={{ maxWidth: '85%' }}>{tr(t.desc)}</p></div>
+          <button key={t.id} className="action stacked" style={{ '--accent': t.c } as any} onClick={() => nav.push({ t: 'tool', tool: t.id })}>
+            <span className="ico"><t.icon size={22} /></span>
+            <span><b>{tr(t.title)}</b><small>{tr(t.desc)}</small></span>
           </button>
         ))}
       </div>
@@ -69,14 +68,16 @@ export function ToolScreen({ tool, onClose }: { tool: ToolId; players?: string[]
   const t = TOOLS.find((x) => x.id === tool)!;
   if (tool === 'chooser') return <Chooser onClose={onClose} />;
   return (
-    <Sheet title={`${t.emoji} ${tr(t.title)}`} onClose={onClose} full accent={t.g[0]}>
-      {tool === 'dice' && <Dice />}
-      {tool === 'score' && <Score />}
-      {tool === 'counters' && <Counters />}
-      {tool === 'timer' && <Timer />}
-      {tool === 'teams' && <Teams />}
-      {tool === 'stats' && <Stats />}
-      {tool === 'night' && <MovieNight />}
+    <Sheet title={<span className="row"><t.icon size={22} color={t.c} />{tr(t.title)}</span>} onClose={onClose} full accent={t.c}>
+      <div className="tool-body">
+        {tool === 'dice' && <Dice />}
+        {tool === 'score' && <Score />}
+        {tool === 'counters' && <Counters />}
+        {tool === 'timer' && <Timer />}
+        {tool === 'teams' && <Teams />}
+        {tool === 'stats' && <Stats />}
+        {tool === 'night' && <MovieNight />}
+      </div>
     </Sheet>
   );
 }
@@ -127,14 +128,14 @@ function Dice() {
         {nums.length > 1 && <div style={{ fontFamily: 'var(--display)', fontSize: 22 }}>{tr('Total')} <b style={{ fontSize: 30 }}>{sum}</b></div>}
         {!dice.length && <p className="muted">{tr('Ajoute des dés ci-dessous')}</p>}
       </div>
-      <button className="btn accent block" style={{ height: 60, fontSize: 18 }} onClick={roll} disabled={!dice.length}>🎲 {tr('Lancer')}</button>
+      <button className="btn accent block" style={{ height: 60, fontSize: 18 }} onClick={roll} disabled={!dice.length}><Dices size={22} /> {tr('Lancer')}</button>
       <p className="tiny dim center" style={{ marginTop: -12 }}>{tr('Touche un dé pour le garder (verrouiller) entre deux lancers')}</p>
 
       <div>
-        <div className="row between"><div className="eyebrow">{tr('Ajouter')}</div><button className="small muted row gap4" onClick={() => setEdit(!edit)}><Pencil size={13} />{edit ? tr('Terminé') : tr('Retirer des dés')}</button></div>
+        <div className="row between"><h3>{tr('Ajouter')}</h3><button className="text-btn" onClick={() => setEdit(!edit)}><Pencil size={13} />{edit ? tr('Terminé') : tr('Retirer des dés')}</button></div>
         <div className="chips mt8">
           {[4, 6, 8, 10, 12, 20, 100].map((f) => <button key={f} className="chip" onClick={() => setDice([...dice, mkDie(f, dice.length)])}>+ d{f}</button>)}
-          <button className="chip" onClick={() => setDice([...dice, mkDie([tr('Pile'), tr('Face')], dice.length)])}>+ 🪙 {tr('Pièce')}</button>
+          <button className="chip" onClick={() => setDice([...dice, mkDie([tr('Pile'), tr('Face')], dice.length)])}><Coins size={14} /> {tr('Pièce')}</button>
           <button className="chip" onClick={() => setDice(dice.map((d) => ({ ...d, locked: false })))}><Unlock size={13} /> {tr('Tout libérer')}</button>
         </div>
         <div className="row mt12">
@@ -145,7 +146,7 @@ function Dice() {
 
       {hist.length > 0 && (
         <div>
-          <div className="row between"><div className="eyebrow">{tr('Historique')}</div><button className="small muted" onClick={() => setHist([])}>{tr('Effacer')}</button></div>
+          <div className="row between"><h3>{tr('Historique')}</h3><button className="text-btn" onClick={() => setHist([])}>{tr('Effacer')}</button></div>
           <div className="col mt8" style={{ gap: 4 }}>{hist.map((h, i) => <div key={i} className="small" style={{ opacity: 1 - i * 0.07, fontVariantNumeric: 'tabular-nums' }}>{h}</div>)}</div>
         </div>
       )}
@@ -217,7 +218,7 @@ function Score() {
             <div className="score-num center" style={{ fontSize: 56 }}>{amount.v || '0'}</div>
             <div className="grid3 mt20">
               {['1', '2', '3', '4', '5', '6', '7', '8', '9', 'C', '0', '⌫'].map((k) => (
-                <button key={k} className="btn" style={{ height: 58, fontSize: 22 }} onClick={() => setAmount({ ...amount, v: k === 'C' ? '' : k === '⌫' ? amount.v.slice(0, -1) : (amount.v + k).slice(0, 5) })}>{k}</button>
+                <button key={k} className="btn" style={{ height: 58, fontSize: 22 }} onClick={() => setAmount({ ...amount, v: k === 'C' ? '' : k === '⌫' ? amount.v.slice(0, -1) : (amount.v + k).slice(0, 5) })}>{k === '⌫' ? <Delete size={22} /> : k}</button>
               ))}
             </div>
             <div className="grid2 mt12">
@@ -257,11 +258,11 @@ function Counters() {
     <div className="col gap20">
       {groups.map((g) => (
         <div key={g}>
-          <div className="eyebrow" style={{ marginBottom: 8 }}>{g}</div>
+          <h3 style={{ marginBottom: 8 }}>{g}</h3>
           <div className="grid2">
             {list.filter((c) => c.group === g).map((c) => (
               <div key={c.id} className="score-card" style={{ '--pc': c.color, padding: 12 } as any}>
-                <div className="row between"><b className="small ellipsis">{c.name}</b><button className="dim" onClick={() => setList(list.filter((x) => x.id !== c.id))}><X size={14} /></button></div>
+                <div className="row between"><b className="small ellipsis">{c.name}</b><button className="counter-x" onClick={() => setList(list.filter((x) => x.id !== c.id))} aria-label={tr('Retirer')}><X size={16} /></button></div>
                 <div className="score-num" style={{ fontSize: 44, margin: '8px 0' }}>{c.value}</div>
                 <div className="row gap6">
                   <button className="btn sm grow" onClick={() => bump(c.id, -1)}><Minus size={16} /></button>
@@ -289,7 +290,7 @@ function Counters() {
               <div className="field"><label>{tr('Minimum')}</label><input className="input" type="number" placeholder={tr('aucun')} value={draft.min} onChange={(e) => setDraft({ ...draft, min: e.target.value })} /></div>
               <div className="field"><label>{tr('Maximum')}</label><input className="input" type="number" placeholder={tr('aucun')} value={draft.max} onChange={(e) => setDraft({ ...draft, max: e.target.value })} /></div>
             </div>
-            <div className="row gap6">{PROFILE_COLORS.map((c) => <button key={c} onClick={() => setDraft({ ...draft, color: c })} style={{ width: 30, height: 30, borderRadius: 10, background: c, outline: draft.color === c ? '3px solid #fff' : 'none', outlineOffset: 2 }} />)}</div>
+            <div className="swatches">{PROFILE_COLORS.map((c) => <button key={c} onClick={() => setDraft({ ...draft, color: c })} className="swatch" aria-label={c} aria-pressed={draft.color === c} style={{ background: c }} />)}</div>
             <button className="btn primary" disabled={!draft.name.trim()} onClick={() => {
               setList([...list, { id: uid(6), name: draft.name.trim(), value: draft.value, step: draft.step, min: draft.min === '' ? undefined : +draft.min, max: draft.max === '' ? undefined : +draft.max, color: draft.color, group: draft.group.trim() || tr('Général') }]);
               setDraft({ ...draft, name: '' }); setAdding(false);
@@ -403,7 +404,7 @@ function Chooser({ onClose }: { onClose: () => void }) {
       <button className="icon-btn" onTouchStart={(e) => e.stopPropagation()} onClick={onClose} style={{ position: 'absolute', top: 'calc(var(--safe-t) + 14px)', right: 14, zIndex: 2 }}><X size={20} /></button>
       {Object.keys(touches).length === 0 && (
         <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', pointerEvents: 'none' }}>
-          <div className="center" style={{ padding: 30 }}><div style={{ fontSize: 60 }}>👆</div><h2 className="mt12">{tr('Tout le monde pose un doigt')}</h2><p className="muted mt8">{tr('Ne bougez plus… l’app choisit qui commence.')}</p></div>
+          <div className="center" style={{ padding: 30 }}><Fingerprint size={64} style={{ margin: '0 auto' }} aria-hidden /><h2 className="mt12">{tr('Tout le monde pose un doigt')}</h2><p className="muted mt8">{tr('Ne bougez plus… l’app choisit qui commence.')}</p></div>
         </div>
       )}
       {Object.entries(touches).map(([id, t]) => (
@@ -430,10 +431,10 @@ function Teams() {
       <div className="field"><label>{tr('Participants (un par ligne)')}</label><textarea className="input" rows={6} value={names} onChange={(e) => setNames(e.target.value)} /></div>
       <div className="field"><label>{tr('Nombre d’équipes')}</label><Stepper value={n} onChange={setN} min={2} max={8} label={tr('équipes')} /></div>
       <button className="btn accent" style={{ height: 54 }} onClick={make}><Shuffle size={18} /> {tr('Former les équipes')}</button>
-      <div className="grid2">
+      <div className="grid2 teams">
         {teams.map((t, i) => (
           <div key={i} className="score-card" style={{ '--pc': PROFILE_COLORS[i % 8], animation: `fade .3s ${i * 0.08}s both` } as any}>
-            <div className="eyebrow" style={{ color: PROFILE_COLORS[i % 8] }}>{tr('Équipe')} {i + 1}</div>
+            <h3 className="team-name">{tr('Équipe')} {i + 1}</h3>
             <div className="col mt8" style={{ gap: 4 }}>{t.map((x) => <b key={x}>{x}</b>)}</div>
           </div>
         ))}

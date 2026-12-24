@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Users, Blend as BlendIcon } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useNav } from '../lib/nav';
 import { Avatar, Seg, Stepper } from '../components/ui';
 import { blend } from '../lib/scoring';
 import { Results } from './Blend';
+import { kindOptions } from './Home';
 import type { Kind } from '../lib/types';
-import { KIND_META } from '../lib/vocab';
 import { fmtRuntime } from '../lib/util';
 import { t } from '../lib/i18n';
 
@@ -21,30 +21,32 @@ export default function Suggest() {
     [active, items, kind, players, minutes]);
 
   return (
-    <div className="page" style={{ '--accent': 'var(--c-suggest)' } as any}>
+    <div className="page lamp" style={{ '--accent': 'var(--c-suggest)' } as any}>
       <div className="top"><div><h1>{t('Suggestions')}</h1><div className="sub">{t('Qu’est-ce qu’on fait ce soir ?')}</div></div></div>
 
       <div className="col">
-        <button className="hero-card" style={{ '--g1': '#FF6B4A', '--g2': '#F59E0B', minHeight: 110 } as any} onClick={() => nav.push({ t: 'party' })}>
-          <span className="big-emoji">🎉</span>
-          <div><h3>{t('Soirée entre amis')}</h3><p>{t('Quiz rapide pour chaque invité → le jeu, le film ou la série idéale pour le groupe')}</p></div>
+        <button className="action" style={{ '--accent': 'var(--c-game)' } as any} onClick={() => nav.push({ t: 'party' })}>
+          <span className="ico"><Users size={22} /></span>
+          <span className="grow"><b>{t('Soirée entre amis')}</b><small>{t('Un quiz par invité, le bon jeu pour le groupe')}</small></span>
+          <ChevronRight size={18} className="dim" />
         </button>
-        <button className="hero-card" style={{ '--g1': '#8B5CF6', '--g2': '#EC4899', minHeight: 110 } as any} onClick={() => nav.push({ t: 'blend', kind })}>
-          <span className="big-emoji">💞</span>
-          <div><h3>{t('Mélange de profils')}</h3><p>{t('Combinez vos goûts et faites pencher la balance : 70 % toi, 30 % l’autre…')}</p></div>
+        <button className="action" style={{ '--accent': 'var(--c-profile)' } as any} onClick={() => nav.push({ t: 'blend', kind })}>
+          <span className="ico"><BlendIcon size={22} /></span>
+          <span className="grow"><b>{t('Mélange de profils')}</b><small>{t('Combinez vos goûts et faites pencher la balance : 70 % toi, 30 % l’autre…')}</small></span>
+          <ChevronRight size={18} className="dim" />
         </button>
       </div>
 
       <div className="section-title">
         <h2>{t('Juste pour moi')}</h2>
-        <div className="scroll-x" style={{ margin: 0, padding: 0, maxWidth: '55%' }}>
+        <div className="who-pick">
           {profiles.map((p) => (
-            <button key={p.id} onClick={() => setActive(p.id)} style={{ opacity: p.id === active?.id ? 1 : 0.4, flexShrink: 0 }} title={p.name}><Avatar p={p} size="sm" /></button>
+            <button key={p.id} className={p.id === active?.id ? 'on' : ''} style={{ '--pc': p.color } as any} onClick={() => setActive(p.id)} title={p.name} aria-label={p.name} aria-pressed={p.id === active?.id}><Avatar p={p} size="sm" /></button>
           ))}
         </div>
       </div>
-      <Seg value={kind} onChange={setKind} options={(['game', 'movie', 'series'] as Kind[]).map((k) => ({ v: k, label: `${KIND_META[k].emoji} ${KIND_META[k].label}`, c: KIND_META[k].color }))} />
-      <div className={kind === 'game' ? 'grid2 mt12' : 'mt12'} style={kind === 'game' ? undefined : { display: 'grid' }}>
+      <Seg value={kind} onChange={setKind} options={kindOptions()} />
+      <div className="filters-row mt12">
         {kind === 'game' && <Stepper value={players} onChange={setPlayers} min={1} max={12} label={t('joueurs')} />}
         <select className="input" value={minutes} onChange={(e) => setMinutes(+e.target.value)}>
           <option value={0}>{t('Temps : peu importe')}</option>

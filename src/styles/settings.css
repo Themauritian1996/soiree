@@ -1,0 +1,59 @@
+
+/* ===== Réglages ===== */
+.settings .btn { min-height: 44px; height: auto; white-space: normal; }
+.settings .seg button { height: 40px; }
+.set-h { display: flex; align-items: center; gap: 8px; }
+.set-h svg { color: var(--c-lamp); flex-shrink: 0; }
+.set-link { display: inline-flex; align-items: center; gap: 5px; align-self: flex-start; min-height: 40px; font-size: 13.5px; font-weight: 600; color: var(--c-series); }
+.set-opt, .set-more { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 52px; padding: 9px 12px; text-align: left; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--s2); }
+.set-more { background: transparent; }
+.set-opt.on { border-color: var(--c-lamp); background: color-mix(in srgb, var(--c-lamp) 13%, var(--s1)); }
+.set-opt > svg { color: var(--c-lamp); flex-shrink: 0; }
+.set-opt b, .set-more > span { font-size: 14.5px; font-weight: 600; }
+.set-opt b, .set-opt small, .set-more small { display: block; overflow-wrap: anywhere; }
+.set-opt small, .set-more small { font-size: 12.5px; font-weight: 400; color: var(--tx2); line-height: 1.3; margin-top: 2px; }
+.set-tag { flex-shrink: 0; font-size: 11.5px; font-weight: 700; padding: 2px 8px; border-radius: 99px; border: 1px solid var(--line2); color: var(--tx2); }
+.set-tag.free { color: var(--ok); border-color: var(--ok); }
+.set-tag.paid { color: var(--c-lamp); border-color: var(--c-lamp); }
+.set-tag.new { color: var(--tx); background: var(--s3); }
+.set-confirm { display: flex; flex-direction: column; gap: 10px; padding: 12px; margin-top: 6px; border-radius: var(--r-sm); border: 1px solid var(--line2); background: var(--s1); }
+.set-stats { display: flex; flex-wrap: wrap; column-gap: 12px; row-gap: 2px; }
+.set-backup { padding-top: 10px; border-top: 1px solid var(--line); }
+.set-backup .btn { flex-shrink: 0; }
+
+/* ===== Scan et ajout à la main ===== */
+.toggle-hit { position: relative; }
+.toggle-hit::before { content: ''; position: absolute; inset: -7px -2px; }
+.tips { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 4px; }
+.scan-busy { position: absolute; inset: 0; display: grid; place-items: center; background: var(--scrim); }
+.scan-busy > div { background: var(--s2); padding: 10px 16px; border-radius: 99px; }
+.scan-row { display: flex; align-items: flex-start; gap: 10px; padding: 10px; border-radius: 14px; background: var(--s1); border: 1px solid var(--line); }
+.scan-row.off > .grow { opacity: 0.6; }
+.scan-check { width: 40px; height: 40px; display: grid; place-items: center; flex-shrink: 0; }
+.scan-thumb { width: 44px; height: 44px; object-fit: cover; border-radius: 9px; flex-shrink: 0; }
+.scan-num { width: 22px; line-height: 40px; text-align: center; flex-shrink: 0; }
+.scan-kinds { display: flex; gap: 6px; margin-top: 6px; }
+.scan-kinds .chip { flex: 1; justify-content: center; height: 40px; padding: 0 4px; min-width: 0; }
+.scan-kinds .chip svg { flex-shrink: 0; }
+.scan-save { position: sticky; bottom: calc(-1 * (var(--safe-b) + 24px)); margin: 16px -18px calc(-1 * (var(--safe-b) + 24px)); padding: 12px 18px calc(var(--safe-b) + 24px); background: var(--bg2); border-top: 1px solid var(--line); z-index: 2; }
+.add-chips .chip { height: 40px; }
+.scan-focus .seg button { height: 44px; }
+
+/* ===== Noter une partie ===== */
+.log-label { font-family: var(--font); font-size: 13.5px; font-weight: 600; letter-spacing: 0; color: var(--tx2); }
+.log-play .chip { height: 40px; }
+.log-play .stars button { min-width: 34px; min-height: 40px; }
+.log-play .input.score { width: 90px; height: 40px; }
+
+/* ===== Journal ===== */
+.stats-title { display: flex; align-items: center; gap: 8px; }
+.stats-title svg { color: var(--c-lamp); }
+.stats-rank { width: 22px; text-align: center; font-family: var(--display); font-weight: 700; color: var(--tx2); flex-shrink: 0; }
+.stats-rank.lead { color: var(--c-lamp); }
+.stats-lent { min-height: 40px; text-align: left; }
+.stats-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; padding: 40px 20px; color: var(--tx2); }
+.stats-empty h3 { color: var(--tx); }
+.stats-log { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px; text-align: left; border-radius: 14px; background: var(--s1); border: 1px solid var(--line); }
+.stats-log .cover .gen { padding: 4px; }
+.stats-log .cover .gen .glyph { display: none; }
+.stats-log .cover .gen b { font-size: 10px; -webkit-line-clamp: 4; }

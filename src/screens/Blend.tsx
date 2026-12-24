@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Sparkles, Plus, Users, Clock, X } from 'lucide-react';
+import { Sparkles, Plus, Users, Clock, X, Target, Telescope, Check } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useNav } from '../lib/nav';
-import { Avatar, Cover, Ring, Seg, Sheet, Spinner, Stepper, useToast } from '../components/ui';
+import { Avatar, Ring, Seg, Sheet, Spinner, Stepper, useToast } from '../components/ui';
 import { blend, type Ranked } from '../lib/scoring';
 import { aiSuggest, type AiSuggest } from '../lib/gemini';
 import type { Item, Kind, Profile } from '../lib/types';
 import { KIND_META } from '../lib/vocab';
 import { fmtRuntime, fmtTime, norm, uid } from '../lib/util';
 import { t, ti, tv, L } from '../lib/i18n';
+import { Art, kindOptions } from './Home';
 
 export default function Blend({ initialKind, onClose }: { initialKind?: Kind; onClose: () => void }) {
   const { profiles, items } = useStore();
@@ -33,7 +34,7 @@ export default function Blend({ initialKind, onClose }: { initialKind?: Kind; on
 
   return (
     <Sheet title={t('Mélange de goûts')} onClose={onClose} full accent="var(--c-movie)">
-      <div className="eyebrow">{t('Qui choisit ?')}</div>
+      <h3 style={{ marginBottom: 4 }}>{t('Qui choisit ?')}</h3>
       <div className="scroll-x mt8">
         {profiles.map((p) => (
           <button key={p.id} className={`chip ${sel.includes(p.id) ? 'on' : ''}`} style={{ '--accent': p.color, height: 40, paddingLeft: 6 } as any} onClick={() => toggle(p.id)}>
@@ -46,21 +47,20 @@ export default function Blend({ initialKind, onClose }: { initialKind?: Kind; on
 
       {two && (
         <div className="card mt20">
-          <div className="row between small">
-            <span className="row gap6"><Avatar p={who[0]} size="sm" /><b>{pct}%</b></span>
-            <span className="muted tiny">{t('glisse pour pencher d’un côté')}</span>
-            <span className="row gap6"><b>{100 - pct}%</b><Avatar p={who[1]} size="sm" /></span>
+          <div className="duo">
+            <span className="row gap6"><Avatar p={who[0]} size="sm" /><span><small>{who[0].name}</small><b>{pct} %</b></span></span>
+            <span className="row gap6 end"><span><small>{who[1].name}</small><b>{100 - pct} %</b></span><Avatar p={who[1]} size="sm" /></span>
           </div>
-          <div className="blend-track mt12" style={{ background: who[1].color }}>
-            <div style={{ width: `${pct}%`, background: who[0].color }}>{pct > 18 ? who[0].name : ''}</div>
-            <div style={{ flex: 1, justifyContent: 'flex-end' }}>{100 - pct > 18 ? who[1].name : ''}</div>
-            <span className="blend-thumb" style={{ left: `${pct}%` }} />
-            <input className="blend-range" type="range" min={0} max={100} value={pct}
+          <div className="duo-track">
+            <div className="duo-bar" style={{ background: who[1].color }}><div style={{ width: `${pct}%`, background: who[0].color }} /></div>
+            <span className="duo-thumb" style={{ left: `calc(${pct}% + ${14 - pct * 0.28}px)` }} />
+            <input type="range" min={0} max={100} value={pct} aria-label={t('glisse pour pencher d’un côté')}
               onChange={(e) => setWeights({ ...weights, [who[0].id]: +e.target.value, [who[1].id]: 100 - +e.target.value })} />
           </div>
-          <div className="row mt12" style={{ gap: 6 }}>
+          <p className="tiny dim center">{t('glisse pour pencher d’un côté')}</p>
+          <div className="presets">
             {[[100, 0], [70, 30], [50, 50], [30, 70], [0, 100]].map(([a, b]) => (
-              <button key={a} className={`chip static ${pct === a ? 'on' : ''}`} style={{ flex: 1, minWidth: 0, padding: '0 4px', justifyContent: 'center', fontSize: 13 }} onClick={() => setWeights({ ...weights, [who[0].id]: a, [who[1].id]: b })}>{a}/{b}</button>
+              <button key={a} className={`chip ${pct === a ? 'on' : ''}`} onClick={() => setWeights({ ...weights, [who[0].id]: a, [who[1].id]: b })}>{a}/{b}</button>
             ))}
           </div>
         </div>
@@ -80,11 +80,11 @@ export default function Blend({ initialKind, onClose }: { initialKind?: Kind; on
         </div>
       )}
 
-      <div className="mt20"><Seg value={kind} onChange={setKind} options={(['game', 'movie', 'series'] as Kind[]).map((k) => ({ v: k, label: `${KIND_META[k].emoji} ${KIND_META[k].label}`, c: KIND_META[k].color }))} /></div>
+      <div className="mt20"><Seg value={kind} onChange={setKind} options={kindOptions()} /></div>
       <div className="mt12"><Seg value={scope} onChange={setScope} options={kind === 'game'
-        ? [{ v: 'all', label: t('Tous') }, { v: 'have', label: `🎲 ${t('À moi')}` }, { v: 'wish', label: `💭 ${t('Souhaits')}` }]
-        : [{ v: 'all', label: t('Tous') }, { v: 'wish', label: `👀 ${t('À voir')}` }, { v: 'have', label: `✅ ${t('Déjà vus')}` }]} /></div>
-      <div className={kind === 'game' ? 'grid2 mt12' : 'mt12'} style={kind === 'game' ? undefined : { display: 'grid' }}>
+        ? [{ v: 'all', label: t('Tous') }, { v: 'have', label: t('À moi') }, { v: 'wish', label: t('Souhaits') }]
+        : [{ v: 'all', label: t('Tous') }, { v: 'wish', label: t('À voir') }, { v: 'have', label: t('Déjà vus') }]} /></div>
+      <div className="filters-row mt12">
         {kind === 'game' && <Stepper value={players} onChange={setPlayers} min={1} max={12} label={t('joueurs')} />}
         <select className="input" value={minutes} onChange={(e) => setMinutes(+e.target.value)}>
           <option value={0}>{t('Temps : peu importe')}</option>
@@ -161,7 +161,7 @@ export function Results({ ranked: base, who, kind, context, guestsNote }: {
 
   const wantCard = (
     <div className="card mt20 col" style={{ gap: 10, '--accent': 'var(--c-suggest)' } as any}>
-      <h3>💬 {t('Envie de quoi ?')}</h3>
+      <h3>{t('Envie de quoi ?')}</h3>
       <div className="row" style={{ gap: 6 }}>
         <input className="input grow" value={want} onChange={(e) => setWant(e.target.value)} enterKeyHint="search"
           onKeyDown={(e) => { if (e.key === 'Enter') { (e.target as HTMLInputElement).blur(); if (settings.geminiKey) askAi(); } }}
@@ -171,7 +171,7 @@ export function Results({ ranked: base, who, kind, context, guestsNote }: {
       <div className="scroll-x" style={{ margin: '0 -2px', padding: '2px' }}>
         {chips.map((k) => <button key={k} className={`chip ${tags.includes(k) ? 'on' : ''}`} onClick={() => toggleTag(k)}>{tv(k)}</button>)}
       </div>
-      <button className="btn block accent" style={{ '--accent': 'var(--c-suggest)', color: '#000' } as any} onClick={askAi} disabled={busy}>
+      <button className="btn block accent" style={{ '--accent': 'var(--c-lamp)' } as any} onClick={askAi} disabled={busy}>
         {busy ? <Spinner size={16} /> : <Sparkles size={16} />} {ai ? t('Relancer l’IA') : t('Suggestions IA pour {who}', { who: names || t('moi') })}
       </button>
       <p className="tiny dim">{settings.geminiKey
@@ -181,8 +181,8 @@ export function Results({ ranked: base, who, kind, context, guestsNote }: {
   );
 
   const aiCard = (busy || ai) ? (
-    <div className="card mt12 glow" style={{ '--accent': 'var(--c-suggest)' } as any}>
-      <div className="row between"><h3>✨ {t('L’avis de l’IA')}</h3>{busy && <Spinner size={16} />}</div>
+    <div className="card mt12 ai-card">
+      <div className="row between"><h3 className="row gap6"><Sparkles size={16} color="var(--c-lamp)" /> {t('L’avis de l’IA')}</h3>{busy && <Spinner size={16} />}</div>
       {wantText && <p className="tiny dim mt4">{t('Envie')} : {wantText}</p>}
         {ai && (
           <div className="col mt12 gap14">
@@ -191,17 +191,17 @@ export function Results({ ranked: base, who, kind, context, guestsNote }: {
               const it = items.find((x) => norm(x.title) === norm(p.title) || norm(ti(x)) === norm(p.title));
               return (
                 <button key={i} className="row" style={{ textAlign: 'left', alignItems: 'flex-start' }} onClick={() => it && nav.push({ t: 'item', id: it.id })}>
-                  <span style={{ fontSize: 20 }}>{['🥇', '🥈', '🥉'][i] || '•'}</span>
+                  <span className="rank">{i + 1}</span>
                   <div><b>{p.title}</b><p className="small muted">{p.why}</p></div>
                 </button>
               );
             })}
             {!!ai.discover?.length && (
               <>
-                <div className="eyebrow">{t('À découvrir')}</div>
+                <h3>{t('À découvrir')}</h3>
                 {ai.discover.map((d, i) => (
                   <div key={i} className="row" style={{ alignItems: 'flex-start' }}>
-                    <span style={{ fontSize: 20 }}>🔭</span>
+                    <span className="rank"><Telescope size={14} /></span>
                     <div className="grow"><b>{d.title}</b>{d.year ? <span className="dim small"> ({d.year})</span> : null}<p className="small muted">{d.why}</p></div>
                     <button className="icon-btn sm" onClick={() => addWish(d.title, d.year)} aria-label={t('Ajouter')}><Plus size={16} /></button>
                   </div>
@@ -224,17 +224,17 @@ export function Results({ ranked: base, who, kind, context, guestsNote }: {
       ) : (
         <div className="col" style={{ gap: 8 }}>
           {top.map((r, i) => (
-            <button key={r.item.id} className="inv-row" onClick={() => nav.push({ t: 'item', id: r.item.id })} style={i === 0 ? { borderColor: accent, background: `color-mix(in srgb, ${accent} 10%, var(--s1))` } : undefined}>
-              <Cover item={r.item} />
+            <button key={r.item.id} className={`sg-row ${i === 0 ? 'first' : ''}`} onClick={() => nav.push({ t: 'item', id: r.item.id })}>
+              <div className="sg-art"><Art item={r.item} /></div>
               <div className="grow" style={{ minWidth: 0 }}>
-                <div className="row gap6"><b className="ellipsis">{i === 0 ? '🏆 ' : ''}{ti(r.item)}</b>{r.hit > 0 && <span title={t('Correspond à ton envie')} style={{ flexShrink: 0 }}>🎯</span>}</div>
+                <div className="row gap6"><b className="sg-name">{ti(r.item)}</b>{r.hit > 0 && <span title={t('Correspond à ton envie')} style={{ flexShrink: 0 }}><Target size={15} color="var(--c-lamp)" aria-label={t('Correspond à ton envie')} /></span>}</div>
                 <div className="meta" style={{ marginTop: 2 }}>
                   {(r.item.status === 'wishlist' || r.item.status === 'watchlist')
                     ? <span className="tag-wish">{r.item.kind === 'game' ? t('Souhait') : t('À voir')}</span>
-                    : r.item.kind !== 'game' ? <span className="tag-seen">✓ {t('Vu')}</span> : null}
+                    : r.item.kind !== 'game' ? <span className="tag-seen"><Check size={11} /> {t('Vu')}</span> : null}
                   {r.item.kind === 'game'
-                    ? <><span><Users size={12} />{r.item.minPlayers === r.item.maxPlayers ? r.item.minPlayers : `${r.item.minPlayers}–${r.item.maxPlayers}`}</span><span><Clock size={12} />{fmtTime(r.item.minTime, r.item.maxTime)}</span></>
-                    : <><span>{r.item.year}</span><span><Clock size={12} />{fmtRuntime(r.item.runtime)}</span></>}
+                    ? <>{(r.item.minPlayers || r.item.maxPlayers) && <span><Users size={12} />{r.item.minPlayers && r.item.maxPlayers && r.item.minPlayers !== r.item.maxPlayers ? `${r.item.minPlayers}–${r.item.maxPlayers}` : r.item.maxPlayers || r.item.minPlayers}</span>}{(r.item.minTime || r.item.maxTime) && <span><Clock size={12} />{fmtTime(r.item.minTime, r.item.maxTime)}</span>}</>
+                    : <><span>{r.item.year}</span>{!!r.item.runtime && <span><Clock size={12} />{fmtRuntime(r.item.runtime)}</span>}</>}
                 </div>
                 <div className="row gap6" style={{ marginTop: 6 }}>
                   {r.per.map(({ p, s }) => (

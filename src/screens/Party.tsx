@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
-import { ArrowRight, Sparkles, UserPlus, RotateCcw } from 'lucide-react';
+import { Sparkles, UserPlus, RotateCcw, Users, X, Dices, Clapperboard, Tv } from 'lucide-react';
 import { useStore, newProfile } from '../lib/store';
-import { Avatar, Seg, Sheet, Spinner, Stepper, useToast } from '../components/ui';
+import { Avatar, Seg, Sheet, Spinner, Stepper, Toggle, useToast } from '../components/ui';
 import { generateQuiz, type QuizQuestion } from '../lib/gemini';
 import { classicQuiz } from '../lib/quizBank';
 import { blend, prefsFromTags } from '../lib/scoring';
@@ -92,10 +92,10 @@ export default function Party({ initialKind, onClose }: { initialKind?: 'game' |
   return (
     <Sheet title={step === 'quiz' ? undefined : t('Soirée entre amis')} onClose={onClose} full accent="var(--c-game)">
       {step === 'setup' && (
-        <div className="col gap20">
-          <Seg value={kind} onChange={setKind} options={[{ v: 'game', label: `🎲 ${t('Jeu de société')}`, c: 'var(--c-game)' }, { v: 'media', label: `🍿 ${t('Film / série')}`, c: 'var(--c-movie)' }]} />
+        <div className="col gap20 party">
+          <Seg value={kind} onChange={setKind} options={[{ v: 'game', label: <><Dices size={16} />{t('Jeu de société')}</>, c: 'var(--c-game)' }, { v: 'media', label: <><Clapperboard size={16} />{t('Film / série')}</>, c: 'var(--c-movie)' }]} />
           <div>
-            <div className="eyebrow">{t('Déjà là (profils)')}</div>
+            <h3>{t('Déjà là (profils)')}</h3>
             <div className="chips mt8">
               {profiles.map((p) => (
                 <button key={p.id} className={`chip ${here.includes(p.id) ? 'on' : ''}`} style={{ '--accent': p.color, height: 40, paddingLeft: 6 } as any}
@@ -115,29 +115,29 @@ export default function Party({ initialKind, onClose }: { initialKind?: 'game' |
           </div>
           <div className="card row" style={{ padding: 14 }}>
             <div className="grow"><b>{tp(total, '{n} personne au total', '{n} personnes au total')}</b><p className="small muted">{kind === 'game' ? t('Seuls les jeux jouables à ce nombre seront proposés.') : t('Films et séries filtrés selon le temps disponible.')}</p></div>
-            <span style={{ fontSize: 30 }}>{total > 5 ? '🎊' : total > 2 ? '🍕' : '🕯️'}</span>
+            <Users size={26} color="var(--c-game)" style={{ flexShrink: 0 }} aria-hidden />
           </div>
           <div className="card col">
             <div className="row between"><div><b>{t('Quiz inventé par l’IA')}</b><p className="small muted">{t('Nouvelles questions à chaque soirée')}</p></div>
-              <button className={`toggle ${useAi && settings.geminiKey ? 'on' : ''}`} onClick={() => setUseAi(!useAi)} disabled={!settings.geminiKey} /></div>
+              <span style={settings.geminiKey ? undefined : { opacity: .45, pointerEvents: 'none' }}><Toggle on={useAi && !!settings.geminiKey} onChange={() => settings.geminiKey && setUseAi(!useAi)} /></span></div>
             {useAi && settings.geminiKey && <input className="input" placeholder={t('Thème (optionnel) : Halloween, ados, apéro chill…')} value={vibe} onChange={(e) => setVibe(e.target.value)} />}
             {!settings.geminiKey && <p className="tiny dim">{t('Sans clé Gemini, un quiz classique est utilisé.')}</p>}
           </div>
           <button className="btn primary block" onClick={start} disabled={loading || total === 0} style={{ height: 54 }}>
-            {loading ? <><Spinner /> {t('Création du quiz…')}</> : <>{t('C’est parti')} <ArrowRight size={18} /></>}
+            {loading ? <><Spinner /> {t('Création du quiz…')}</> : t('C’est parti')}
           </button>
         </div>
       )}
 
       {step === 'intro' && g && (
         <div className="col center" style={{ paddingTop: 40, alignItems: 'center', gap: 18 }}>
-          <div className="eyebrow">{t('Joueur {i} sur {n}', { i: gi + 1, n: guests.length })}</div>
-          <button style={{ fontSize: 80 }} onClick={() => setGuests((gs) => gs.map((x, i) => (i === gi ? { ...x, emoji: PROFILE_EMOJIS[(PROFILE_EMOJIS.indexOf(x.emoji) + 1) % PROFILE_EMOJIS.length] } : x)))}>{g.emoji}</button>
+          <h3 className="muted">{t('Joueur {i} sur {n}', { i: gi + 1, n: guests.length })}</h3>
+          <button className="guest-face" style={{ '--pc': g.color } as any} onClick={() => setGuests((gs) => gs.map((x, i) => (i === gi ? { ...x, emoji: PROFILE_EMOJIS[(PROFILE_EMOJIS.indexOf(x.emoji) + 1) % PROFILE_EMOJIS.length] } : x)))}>{g.emoji}</button>
           <p className="tiny dim">{t('touche l’emoji pour le changer')}</p>
           <input className="input center" style={{ fontSize: 22, height: 56, fontFamily: 'var(--display)', fontWeight: 700, maxWidth: 320 }} value={g.name}
             onFocus={(e) => e.target.select()} onChange={(e) => setGuests((gs) => gs.map((x, i) => (i === gi ? { ...x, name: e.target.value } : x)))} />
           <p className="muted" style={{ maxWidth: 300 }}>{t('Passe le téléphone à {name} : {n} questions rapides, pas de mauvaise réponse !', { name: g.name || t('ton invité'), n: quiz.length })}</p>
-          <button className="btn accent block" style={{ maxWidth: 320, height: 54 }} onClick={() => setStep('quiz')}>{t('Je suis prêt·e')} <ArrowRight size={18} /></button>
+          <button className="btn accent block" style={{ maxWidth: 320, height: 54 }} onClick={() => setStep('quiz')}>{t('Je suis prêt·e')}</button>
         </div>
       )}
 
@@ -145,14 +145,14 @@ export default function Party({ initialKind, onClose }: { initialKind?: 'game' |
         <div className="col" style={{ minHeight: '85dvh', paddingTop: 10 }}>
           <div className="row between">
             <span className="row gap6"><Avatar p={g} size="sm" /><b>{g.name}</b></span>
-            <button className="icon-btn sm" onClick={onClose}>✕</button>
+            <button className="icon-btn sheet-x" onClick={onClose} aria-label={t('Fermer')}><X size={18} /></button>
           </div>
-          <div className="progress mt12"><div style={{ width: `${((qi) / quiz.length) * 100}%` }} /></div>
-          <div className="eyebrow mt20">{t('Question')} {qi + 1} / {quiz.length}</div>
+          <div className="progress quiz-progress mt12"><div style={{ width: `${((qi) / quiz.length) * 100}%` }} /></div>
+          <div className="small muted mt20">{t('Question')} {qi + 1} / {quiz.length}</div>
           <h1 style={{ fontSize: 28, marginTop: 8 }}>{q.q}</h1>
           <div className="col mt20" style={{ gap: 10, flex: 1 }}>
             {q.options.map((o, i) => (
-              <button key={`${qi}-${i}`} className="card click row" style={{ textAlign: 'left', padding: 16, animation: `fade .3s ${i * 0.06}s both`, borderColor: `color-mix(in srgb, ${PROFILE_COLORS[i % 8]} 40%, transparent)`, background: `color-mix(in srgb, ${PROFILE_COLORS[i % 8]} 10%, var(--s1))` }} onClick={() => answer(o.tags || {})}>
+              <button key={`${qi}-${i}`} className="card click row quiz-opt" onClick={() => answer(o.tags || {})}>
                 <span style={{ fontSize: 30 }}>{o.emoji || '•'}</span>
                 <b style={{ fontSize: 16.5 }}>{o.label}</b>
               </button>
@@ -163,12 +163,13 @@ export default function Party({ initialKind, onClose }: { initialKind?: 'game' |
 
       {step === 'results' && (
         <div>
-          <div className="card glow" style={{ '--accent': 'var(--c-game)' } as any}>
-            <div className="eyebrow">{t('Le groupe ce soir')}</div>
+          <div className="card group-card">
+            <h3>{t('Le groupe ce soir')}</h3>
             <div className="row wrap mt12" style={{ gap: 6 }}>
               {who.map(({ p }) => <Avatar key={p.id} p={p} size="sm" />)}
               {guests.map((x, i) => <Avatar key={i} p={x} size="sm" />)}
-              <span className="small muted">{tp(total, '{n} personne', '{n} personnes')} · {fmtRuntime(minutes)}</span>
+              <span className="chip static">{tp(total, '{n} personne', '{n} personnes')}</span>
+              <span className="chip static">{fmtRuntime(minutes)}</span>
             </div>
             {groupTaste.length > 0 && <p className="mt12">{t('Envie de :')} <b>{groupTaste.map(tv).join(', ')}</b></p>}
             <div className="row wrap mt12 gap6">
@@ -177,7 +178,7 @@ export default function Party({ initialKind, onClose }: { initialKind?: 'game' |
             </div>
           </div>
           {kind === 'media' && (
-            <div className="mt12"><Seg value={mediaKind} onChange={setMediaKind} options={[{ v: 'movie', label: `🎬 ${t('Films')}`, c: 'var(--c-movie)' }, { v: 'series', label: `📺 ${t('Séries')}`, c: 'var(--c-series)' }]} /></div>
+            <div className="mt12"><Seg value={mediaKind} onChange={setMediaKind} options={[{ v: 'movie', label: <><Clapperboard size={16} />{t('Films')}</>, c: 'var(--c-movie)' }, { v: 'series', label: <><Tv size={16} />{t('Séries')}</>, c: 'var(--c-series)' }]} /></div>
           )}
           <Results ranked={ranked} who={who} kind={resKind}
             context={`game night with ${total} people, ${minutes} min available`}

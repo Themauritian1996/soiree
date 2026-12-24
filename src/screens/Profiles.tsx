@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Plus, Settings as Cog, Copy, LogOut, Home as HomeIcon, Link2, ChevronRight, Share2 } from 'lucide-react';
 import { useStore, newProfile } from '../lib/store';
 import { useNav } from '../lib/nav';
-import { Avatar, Cover, Sheet, Stars, useToast, Toggle } from '../components/ui';
+import { Avatar, Sheet, Stars, useToast, Toggle } from '../components/ui';
+import { Art } from './Home';
 import type { Profile } from '../lib/types';
 import { GAME_CATEGORIES, MEDIA_GENRES, MOODS, PROFILE_COLORS, PROFILE_EMOJIS } from '../lib/vocab';
 import { effectivePrefs } from '../lib/scoring';
@@ -15,10 +16,9 @@ export default function Profiles() {
   const [join, setJoin] = useState(false);
   const [code, setCode] = useState('');
 
-  const tasteLine = (p: Profile) => {
+  const tastes = (p: Profile) => {
     const e = effectivePrefs(p, items);
-    const top = [...Object.entries(e.game), ...Object.entries(e.media)].filter(([, v]) => v > 0.5).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k]) => k);
-    return top.length ? top.map(tv).join(' · ') : t('Goûts à définir');
+    return [...Object.entries(e.game), ...Object.entries(e.media)].filter(([, v]) => v > 0.5).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k]) => k);
   };
 
   const share = async () => {
@@ -27,44 +27,50 @@ export default function Profiles() {
   };
 
   return (
-    <div className="page" style={{ '--accent': 'var(--c-profile)' } as any}>
+    <div className="page profiles" style={{ '--accent': 'var(--c-profile)' } as any}>
       <div className="top">
         <div><h1>{t('Profils')}</h1><div className="sub">{t('Les goûts de chacun guident les suggestions')}</div></div>
         <button className="icon-btn" onClick={() => nav.push({ t: 'settings' })} aria-label={t('Réglages')}><Cog size={20} /></button>
       </div>
 
-      <div className="col" style={{ gap: 10 }}>
-        {profiles.map((p) => (
-          <button key={p.id} className="card click row" style={{ textAlign: 'left', borderColor: p.id === active?.id ? p.color : undefined, background: `color-mix(in srgb, ${p.color} 7%, var(--s1))` }} onClick={() => nav.push({ t: 'profile', id: p.id })}>
-            <Avatar p={p} size="lg" />
-            <div className="grow" style={{ minWidth: 0 }}>
-              <div className="row gap6"><h3>{p.name}</h3>{p.guest && <span className="chip static">{t('Invité')}</span>}{p.id === active?.id && <span className="chip static on" style={{ '--accent': p.color } as any}>{t('Actif')}</span>}</div>
-              <p className="small muted ellipsis mt8" style={{ marginTop: 3 }}>{tasteLine(p)}</p>
-              <p className="tiny dim">{tp(Object.keys(p.ratings || {}).length, '{n} note donnée', '{n} notes données')}</p>
-            </div>
-            <ChevronRight size={18} className="dim" />
-          </button>
-        ))}
+      <div className="prof-list">
+        {profiles.map((p) => {
+          const top = tastes(p);
+          return (
+            <button key={p.id} className={`card click prof-card ${p.id === active?.id ? 'on' : ''}`} style={{ '--pc': p.color } as any} onClick={() => nav.push({ t: 'profile', id: p.id })}>
+              <Avatar p={p} size="lg" />
+              <span className="prof-text">
+                <span className="row gap6 wrap"><h3>{p.name}</h3>{p.id === active?.id && <span className="chip static on" style={{ '--accent': p.color } as any}>{t('Actif')}</span>}{p.guest && <span className="chip static">{t('Invité')}</span>}</span>
+                <span className="prof-tags">{top.length ? [...new Set(top)].map((k) => <span key={k} className="chip static">{tv(k)}</span>) : <span className="small muted">{t('Goûts à définir')}</span>}</span>
+                <span className="tiny dim">{tp(Object.keys(p.ratings || {}).length, '{n} note donnée', '{n} notes données')}</span>
+              </span>
+              <ChevronRight size={18} className="dim" />
+            </button>
+          );
+        })}
         <button className="btn block" onClick={() => nav.push({ t: 'profile' })}><Plus size={18} /> {t('Nouveau profil')}</button>
       </div>
 
       {active && profiles.length > 1 && (
-        <p className="tiny dim center mt12">{t('Profil actif sur cet appareil :')} <b>{active.name}</b> · <button className="small" style={{ color: 'var(--c-profile)' }} onClick={() => {
-          const i = profiles.findIndex((p) => p.id === active.id); setActive(profiles[(i + 1) % profiles.length].id);
-        }}>{t('changer')}</button></p>
+        <div className="active-line">
+          <span className="small muted">{t('Profil actif sur cet appareil :')} <b>{active.name}</b></span>
+          <button className="btn sm" onClick={() => {
+            const i = profiles.findIndex((p) => p.id === active.id); setActive(profiles[(i + 1) % profiles.length].id);
+          }}>{t('changer')}</button>
+        </div>
       )}
 
       <div className="section-title"><h2>{t('Foyer')}</h2></div>
       <div className="card col">
         <div className="row"><HomeIcon size={20} color="var(--c-profile)" />
-          <input className="input grow" style={{ height: 40 }} defaultValue={household.name} onBlur={(e) => e.target.value.trim() && e.target.value !== household.name && renameHousehold(e.target.value.trim())} />
+          <input className="input grow" defaultValue={household.name} onBlur={(e) => e.target.value.trim() && e.target.value !== household.name && renameHousehold(e.target.value.trim())} />
         </div>
         {mode === 'cloud' ? (
           <>
             <p className="small muted">{t('Connecté : {email}. Partage ce code avec ta conjointe pour qu’elle rejoigne la même collection depuis son téléphone.', { email: user?.email || '' })}</p>
             <div className="row"><code className="kbd grow">{household.id}</code>
-              <button className="icon-btn sm" onClick={() => { navigator.clipboard?.writeText(household.id); toast(t('Code copié')); }}><Copy size={16} /></button>
-              <button className="icon-btn sm" onClick={share}><Share2 size={16} /></button>
+              <button className="icon-btn" aria-label={t('Code copié')} onClick={() => { navigator.clipboard?.writeText(household.id); toast(t('Code copié')); }}><Copy size={16} /></button>
+              <button className="icon-btn" onClick={share}><Share2 size={16} /></button>
             </div>
             <p className="tiny dim">{tp(household.members.length, '{n} membre connecté', '{n} membres connectés')}</p>
             <div className="row wrap gap6">
@@ -129,18 +135,18 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: () => voi
 
   return (
     <Sheet title={existing ? existing.name : t('Nouveau profil')} onClose={onClose} full accent={p.color}>
-      <div className="row" style={{ gap: 14 }}>
+      <div className="row profile-editor" style={{ gap: 14 }}>
         <Avatar p={p} size="lg" />
         <input className="input grow" style={{ fontSize: 20, fontWeight: 700, fontFamily: 'var(--display)', height: 54 }} placeholder={t('Prénom')} value={p.name} onChange={(e) => set({ name: e.target.value })} autoFocus={!existing} />
       </div>
-      <div className="scroll-x mt12">{PROFILE_EMOJIS.map((e) => <button key={e} style={{ fontSize: 26, opacity: p.emoji === e ? 1 : 0.4, flexShrink: 0 }} onClick={() => set({ emoji: e })}>{e}</button>)}</div>
-      <div className="row mt12 gap6">{PROFILE_COLORS.map((c) => <button key={c} onClick={() => set({ color: c })} style={{ width: 30, height: 30, borderRadius: 10, background: c, outline: p.color === c ? '3px solid #fff' : 'none', outlineOffset: 2 }} />)}</div>
+      <div className="scroll-x mt12">{PROFILE_EMOJIS.map((e) => <button key={e} className={`emoji-pick ${p.emoji === e ? 'on' : ''}`} aria-pressed={p.emoji === e} onClick={() => set({ emoji: e })}>{e}</button>)}</div>
+      <div className="swatches mt12">{PROFILE_COLORS.map((c) => <button key={c} className="swatch" aria-label={c} aria-pressed={p.color === c} onClick={() => set({ color: c })} style={{ background: c }} />)}</div>
       <div className="row between mt12 small"><span className="muted">{t('Profil d’invité (ami de passage)')}</span><Toggle on={!!p.guest} onChange={(v) => set({ guest: v })} color={p.color} /></div>
 
       <div className="tab-line">
-        <button className={tab === 'game' ? 'on' : ''} onClick={() => setTab('game')}>🎲 {t('Jeux')}</button>
-        <button className={tab === 'media' ? 'on' : ''} onClick={() => setTab('media')}>🍿 {t('Films & séries')}</button>
-        <button className={tab === 'ratings' ? 'on' : ''} onClick={() => setTab('ratings')}>⭐ {t('Notes')} ({rated.length})</button>
+        <button className={tab === 'game' ? 'on' : ''} onClick={() => setTab('game')}>{t('Jeux')}</button>
+        <button className={tab === 'media' ? 'on' : ''} onClick={() => setTab('media')}>{t('Films & séries')}</button>
+        <button className={tab === 'ratings' ? 'on' : ''} onClick={() => setTab('ratings')}>{t('Notes')} ({rated.length})</button>
       </div>
       <p className="tiny dim" style={{ marginBottom: 12 }}>{t('Touche une étiquette pour passer de 👍 à ❤️ à 👎 à 🚫. Les notes en étoiles affinent aussi le profil automatiquement.')}</p>
 
@@ -155,16 +161,16 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: () => voi
       )}
       {tab === 'media' && (
         <div className="col gap20">
-          <div><div className="eyebrow" style={{ marginBottom: 8 }}>{t('Genres')}</div><TriChips list={MEDIA_GENRES} value={p.prefs.media} onChange={(media) => setPrefs({ media })} /></div>
-          <div><div className="eyebrow" style={{ marginBottom: 8 }}>{t('Ambiances')}</div><TriChips list={MOODS} value={p.prefs.moods} onChange={(moods) => setPrefs({ moods })} /></div>
+          <div><h3 style={{ marginBottom: 8 }}>{t('Genres')}</h3><TriChips list={MEDIA_GENRES} value={p.prefs.media} onChange={(media) => setPrefs({ media })} /></div>
+          <div><h3 style={{ marginBottom: 8 }}>{t('Ambiances')}</h3><TriChips list={MOODS} value={p.prefs.moods} onChange={(moods) => setPrefs({ moods })} /></div>
         </div>
       )}
       {tab === 'ratings' && (
         <div className="col" style={{ gap: 8 }}>
           {rated.length === 0 && <p className="muted small">{t('Ouvre un jeu ou un film et donne-lui des étoiles : le profil apprend tout seul.')}</p>}
           {rated.map(({ it, n }) => (
-            <div key={it!.id} className="inv-row">
-              <button onClick={() => nav.push({ t: 'item', id: it!.id })}><Cover item={it!} style={{ width: 44 }} /></button>
+            <div key={it!.id} className="ln-row">
+              <button onClick={() => nav.push({ t: 'item', id: it!.id })}><Art item={it!} /></button>
               <b className="grow ellipsis small">{ti(it!)}</b>
               <Stars value={n} size={15} onChange={(v) => { rate(p.id, it!.id, v); const r = { ...p.ratings }; if (v) r[it!.id] = v; else delete r[it!.id]; set({ ratings: r }); }} />
             </div>
@@ -176,7 +182,7 @@ export function ProfileEditor({ id, onClose }: { id?: string; onClose: () => voi
         <textarea className="input" rows={3} placeholder={t('Ex. : j’adore les jeux de bluff, pas de films trop gores, fan de Villeneuve…')} value={p.prefs.about || ''} onChange={(e) => setPrefs({ about: e.target.value })} />
       </div>
 
-      <div className="row mt20" style={{ position: 'sticky', bottom: 0, paddingTop: 10, background: 'var(--bg2)' }}>
+      <div className="row mt20 editor-save">
         {existing && profiles.length > 1 && <button className="btn danger" onClick={async () => { if (confirm(t('Supprimer le profil {name} ?', { name: existing.name }))) { await deleteProfile(existing.id); onClose(); } }}>{t('Supprimer')}</button>}
         <button className="btn primary grow" onClick={save}>{t('Enregistrer')}</button>
       </div>

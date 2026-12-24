@@ -60,6 +60,7 @@ export function Sheet({ title, onClose, children, full, accent, right }: {
 // ---------------------------------------------------------------- Cover
 export function Cover({ item, className = '', style, badge }: { item: Pick<Item, 'title' | 'image' | 'kind'> & Partial<Item>; className?: string; style?: React.CSSProperties; badge?: string }) {
   const [err, setErr] = useState(false);
+  useEffect(() => setErr(false), [item.image]); // nouvelle image choisie : on réessaie
   const [a, b] = gradFor(item.title);
   const title = item.loc ? ti(item as Item) : item.title;
   const poster = item.kind !== 'game';

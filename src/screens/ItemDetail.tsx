@@ -1,17 +1,18 @@
-import { useRef, useState } from 'react';
-import { ArrowLeft, Users, Clock, Baby, Brain, Play, Check, Trash2, RefreshCw, Pencil, Camera, Send, Heart, Film, Tv, Star, Sparkles, Handshake, ExternalLink, Trophy, Radio } from 'lucide-react';
+import { useState } from 'react';
+import { ArrowLeft, Users, Clock, Baby, Brain, Play, Check, Trash2, RefreshCw, Pencil, ImagePlus, Send, Heart, Film, Tv, Star, Sparkles, Handshake, ExternalLink, Trophy, Radio } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useNav } from '../lib/nav';
 import { Avatar, Cover, Sheet, Stars, Spinner, useToast } from '../components/ui';
 import { askAbout, enrich, translateItem } from '../lib/gemini';
 import { tmdbLookup } from '../lib/tmdb';
 import { profileScore } from '../lib/scoring';
-import { fileToImage, resize } from '../lib/image';
-import type { Item } from '../lib/types';
-import { FORMATS, GAME_CATEGORIES, KIND_META, MEDIA_GENRES, MOODS } from '../lib/vocab';
+import type { Facets, Item } from '../lib/types';
+import { FORMATS, GAME_CATEGORIES, KIND_META, MEDIA_GENRES, MOODS, PLAY_STYLES, occasionsFor, themesFor } from '../lib/vocab';
 import { fmtRuntime } from '../lib/util';
 import { links, openUrl, whereToWatchUrl } from '../lib/meta';
 import LogPlay from '../components/LogPlay';
+import ImagePicker from '../components/ImagePicker';
+import { emojiFor, playStyle } from '../lib/shelves';
 import { t, tv, ti, L, getLang } from '../lib/i18n';
 
 export default function ItemDetail({ id, onClose }: { id: string; onClose: () => void }) {
@@ -26,13 +27,15 @@ export default function ItemDetail({ id, onClose }: { id: string; onClose: () =>
   const [logging, setLogging] = useState(false);
   const [lending, setLending] = useState(false);
   const [viewPhoto, setViewPhoto] = useState(false);
-  const photoRef = useRef<HTMLInputElement>(null);
+  const [picking, setPicking] = useState(false);
+  const [broken, setBroken] = useState('');
 
   if (!item) return null;
   const accent = KIND_META[item.kind].color;
   const isGame = item.kind === 'game';
   const wish = item.status === 'wishlist' || item.status === 'watchlist';
   const lx = L(item);
+  const shown = item.image && broken !== item.image ? item.image : '';
 
   const translate = async () => {
     setTranslating(true);
@@ -49,20 +52,10 @@ export default function ItemDetail({ id, onClose }: { id: string; onClose: () =>
       const r = await enrich(settings, item.kind, item.title, item.year ? `(${item.year})` : '');
       let tm = null;
       try { tm = await tmdbLookup(settings, item.kind, r.originalTitle || r.title || item.title, r.year); } catch { /* */ }
-      await updateItem(item.id, { ...r, ...(tm || {}), image: tm?.image || item.image });
+      const image = tm?.image || item.image || r.image;
+      await updateItem(item.id, { ...r, ...(tm || {}), ...(image ? { image } : {}) });
       toast(t('Fiche mise à jour'));
     } catch (e: any) { toast(e.message, true); } finally { setRefreshing(false); }
-  };
-
-  const markPlayed = async () => {
-    await updateItem(item.id, { playCount: (item.playCount || 0) + 1, lastPlayed: Date.now(), status: item.kind !== 'game' && item.status === 'watchlist' ? 'seen' : item.status });
-    toast(isGame ? t('Partie notée 🎲') : t('Marqué comme vu 🍿'));
-  };
-
-  const onPhoto = async (f?: File) => {
-    if (!f) return;
-    const img = await fileToImage(f);
-    await updateItem(item.id, { image: resize(img, 500, 0.82) });
   };
 
   const tabs = isGame
@@ -72,27 +65,31 @@ export default function ItemDetail({ id, onClose }: { id: string; onClose: () =>
   return (
     <Sheet onClose={onClose} full accent={accent}>
       <div className="detail-hero">
-        {item.image && <div className="bgimg" style={{ backgroundImage: `url(${item.image})` }} />}
-        {!item.image && <div className="bgimg" style={{ background: `radial-gradient(circle at 30% 30%, ${accent}, transparent 70%)` }} />}
-        <div className="row between" style={{ position: 'absolute', top: 'calc(var(--safe-t) + 10px)', left: 18, right: 18 }}>
-          <button className="icon-btn" onClick={onClose} aria-label={t('Retour')} style={{ background: 'var(--scrim)' }}><ArrowLeft size={20} /></button>
+        {shown && <div className="bgimg" style={{ backgroundImage: `url(${shown})` }} />}
+        {!shown && <div className="bgimg flat" />}
+        <div className="row between detail-bar">
+          <button className="icon-btn" onClick={onClose} aria-label={t('Retour')}><ArrowLeft size={20} /></button>
           <div className="row gap6">
-            <button className="icon-btn" style={{ background: 'var(--scrim)' }} onClick={() => photoRef.current?.click()} aria-label={t('Photo')}><Camera size={18} /></button>
-            <button className="icon-btn" style={{ background: 'var(--scrim)' }} onClick={() => setEditing(true)} aria-label={t('Modifier')}><Pencil size={18} /></button>
+            <button className="icon-btn" onClick={() => setPicking(true)} aria-label={t('Trouver une image')}><ImagePlus size={18} /></button>
+            <button className="icon-btn" onClick={() => setEditing(true)} aria-label={t('Modifier')}><Pencil size={18} /></button>
           </div>
         </div>
-        <input ref={photoRef} type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
-        <div className="row" style={{ alignItems: 'flex-end', gap: 16 }}>
-          <button onClick={() => item.image ? setViewPhoto(true) : photoRef.current?.click()} aria-label={t('Photo')} style={{ flexShrink: 0 }}>
-            <Cover item={item} style={{ width: isGame ? 120 : 104, boxShadow: '0 16px 30px -10px rgba(0,0,0,.7)' }} />
+        <div className="detail-id">
+          <button className="detail-cover" style={{ width: isGame ? 128 : 112 }} onClick={() => (shown ? setViewPhoto(true) : setPicking(true))}
+            aria-label={shown ? t('Voir l’image') : t('Trouver une image')} onErrorCapture={() => setBroken(item.image || '')}>
+            <Cover key={item.image || ''} item={item} />
+            {!shown && <span className="detail-find"><ImagePlus size={16} /> {t('Trouver une image')}</span>}
           </button>
           <div className="grow" style={{ minWidth: 0 }}>
-            <span className="eyebrow" style={{ color: accent }}>{KIND_META[item.kind].single}{wish ? ` · ${t('souhait')}` : ''}</span>
-            <h1 style={{ fontSize: 25, marginTop: 4 }}>{lx.title}</h1>
-            <p className="muted small mt8" style={{ marginTop: 4 }}>
-              {[item.originalTitle && item.originalTitle !== lx.title ? item.originalTitle : null, item.year, isGame ? item.designer : item.director].filter(Boolean).join(' · ')}
-            </p>
-            {item.tmdbRating ? <p className="small mt8 row gap4" style={{ marginTop: 4 }}><Star size={14} color="var(--c-suggest)" fill="var(--c-suggest)" /> {item.tmdbRating}/10 TMDB</p> : null}
+            <h1>{lx.title}</h1>
+            {item.originalTitle && item.originalTitle !== lx.title && <p className="muted small">{item.originalTitle}</p>}
+            <div className="detail-facts">
+              <span style={{ color: accent, fontWeight: 700 }}>{KIND_META[item.kind].single}</span>
+              {wish && <span>{t('souhait')}</span>}
+              {item.year ? <span>{item.year}</span> : null}
+              {(isGame ? item.designer : item.director) ? <span>{isGame ? item.designer : item.director}</span> : null}
+              {item.tmdbRating ? <span className="row gap4"><Star size={14} color="var(--c-suggest)" fill="var(--c-suggest)" /> {item.tmdbRating}/10 TMDB</span> : null}
+            </div>
           </div>
         </div>
       </div>
@@ -107,7 +104,7 @@ export default function ItemDetail({ id, onClose }: { id: string; onClose: () =>
         </div>
       )}
 
-      <div className="grid-4 mt12" style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+      <div className="detail-stats mt12">
         {isGame ? (
           <>
             <div className="stat"><Users size={16} color={accent} /><b>{item.minPlayers ? `${item.minPlayers}${item.maxPlayers && item.maxPlayers !== item.minPlayers ? `–${item.maxPlayers}` : ''}` : '?'}</b><small>{t('joueurs')}{item.bestPlayers ? ` (${t('idéal')} ${item.bestPlayers})` : ''}</small></div>
@@ -146,14 +143,14 @@ export default function ItemDetail({ id, onClose }: { id: string; onClose: () =>
           <button className="btn sm" onClick={() => updateItem(item.id, { lentTo: null, lentAt: null } as any).then(() => toast(t('Retour enregistré')))}>{t('Il est revenu')}</button>
         </div>
       ) : (
-        <button className="btn sm mt12" onClick={() => setLending(true)}><Handshake size={15} /> {t('Prêter à quelqu’un')}</button>
+        <button className="btn mt12" onClick={() => setLending(true)}><Handshake size={15} /> {t('Prêter à quelqu’un')}</button>
       )}
 
       {item.whereToWatch && (
         <p className="small mt12 row gap6"><Radio size={15} color={accent} /> {t('Diffusé sur')} <b>{item.whereToWatch}</b></p>
       )}
 
-      <div className="scroll-x mt12">
+      <div className="scroll-x detail-scroll">
         {links(item).map((l) => (
           <button key={l.url} className="chip" onClick={() => openUrl(l.url)}>{l.icon} {l.label} <ExternalLink size={12} /></button>
         ))}
@@ -212,7 +209,7 @@ export default function ItemDetail({ id, onClose }: { id: string; onClose: () =>
       <hr />
       <div className="row wrap gap6">
         {(item.tags || []).includes('reco-à-valider') && (
-          <button className="btn sm" style={{ background: '#fef08a', color: '#713f12', borderColor: '#eab308' }} onClick={() => updateItem(item.id, { tags: (item.tags || []).filter((x) => x !== 'reco-à-valider') }).then(() => toast(t('Suggestion acceptée — elle fait partie de ta collection')))}>
+          <button className="btn sm" style={{ background: 'color-mix(in srgb, var(--c-lamp) 22%, transparent)', borderColor: 'var(--c-lamp)' }} onClick={() => updateItem(item.id, { tags: (item.tags || []).filter((x) => x !== 'reco-à-valider') }).then(() => toast(t('Suggestion acceptée — elle fait partie de ta collection')))}>
             💡 {t('Accepter la suggestion')}
           </button>
         )}
@@ -222,8 +219,9 @@ export default function ItemDetail({ id, onClose }: { id: string; onClose: () =>
       </div>
 
       {editing && <EditItem item={item} onClose={() => setEditing(false)} />}
+      {picking && <ImagePicker item={item} onClose={() => setPicking(false)} />}
       {logging && <LogPlay item={item} onClose={() => setLogging(false)} />}
-      {viewPhoto && item.image && (
+      {viewPhoto && shown && (
         <div className="peek" onClick={() => setViewPhoto(false)} style={{ alignItems: 'center' }}>
           <div className="peek-bg" style={{ backgroundImage: `url(${item.image})` }} />
           <img src={item.image} alt={lx.title} style={{ position: 'relative', maxWidth: '94vw', maxHeight: '86vh', borderRadius: 14, objectFit: 'contain', boxShadow: '0 24px 60px rgba(0,0,0,.8)' }} />
@@ -258,10 +256,10 @@ function History({ item }: { item: Item }) {
             <span className="dim tiny" style={{ width: 70, flexShrink: 0, paddingTop: 2 }}>{new Date(p.date).toLocaleDateString(getLang() === 'en' ? 'en-CA' : 'fr-CA', { day: 'numeric', month: 'short' })}</span>
             <div className="grow">
               {p.winners.length > 0 && <div><Trophy size={13} color="var(--c-suggest)" style={{ verticalAlign: -2 }} /> <b>{p.winners.map(nameOf).join(', ')}</b></div>}
-              <div className="muted">{p.players.map((x) => `${nameOf(x)}${p.scores?.[x] != null ? ` (${p.scores[x]})` : ''}`).join(' · ')}</div>
+              <div className="muted">{p.players.map((x) => `${nameOf(x)}${p.scores?.[x] != null ? ` (${p.scores[x]})` : ''}`).join(', ')}</div>
               {p.notes && <div className="dim tiny">{p.notes}</div>}
             </div>
-            <button className="dim tiny" onClick={() => deletePlay(p.id)}>✕</button>
+            <button className="detail-del dim" onClick={() => deletePlay(p.id)} aria-label={t('Retirer')}>✕</button>
           </div>
         ))}
       </div>
@@ -272,18 +270,23 @@ function History({ item }: { item: Item }) {
 function Overview({ item }: { item: Item }) {
   const tags = item.kind === 'game' ? item.categories : item.genres;
   const lx = L(item);
+  const isGameItem = item.kind === 'game';
   return (
     <div className="col gap14">
       {lx.summary && <p style={{ fontSize: 15.5 }}>{lx.summary}</p>}
-      {!!tags?.length && <div className="chips">{tags.map((c) => <span key={c} className="chip static on">{tv(c)}</span>)}{item.moods?.map((m) => <span key={m} className="chip static">{MOODS.find((x) => x.key === m)?.emoji} {tv(m)}</span>)}</div>}
+      {(!!tags?.length || !!item.moods?.length) && <div className="chips">{tags?.map((c) => <span key={c} className="chip static on">{tv(c)}</span>)}{item.moods?.map((m) => <span key={m} className="chip static">{emojiFor(m)} {tv(m)}</span>)}</div>}
+      <Facts title={t('Thèmes')} values={item.facets?.themes} />
+      <Facts title={t('Occasions')} values={item.facets?.occasions} />
+      {isGameItem && <Facts title={t('Style de jeu')} values={playStyle(item) ? [playStyle(item)!] : []} />}
+      {item.facets?.franchise && <div><h3>{t('Franchise')}</h3><div className="chips mt8"><span className="chip static">{item.facets.franchise}</span></div></div>}
       {item.kind === 'game' && !!lx.mechanics?.length && (
-        <div><div className="eyebrow">{t('Mécaniques')}</div><p className="mt8 muted">{lx.mechanics.join(' · ')}</p></div>
+        <div><h3>{t('Mécaniques')}</h3><div className="chips mt8">{lx.mechanics.map((m) => <span key={m} className="chip static">{m}</span>)}</div></div>
       )}
-      {item.kind === 'game' && item.publisher && <div><div className="eyebrow">{t('Éditeur')}</div><p className="mt8 muted">{item.publisher}</p></div>}
+      {item.kind === 'game' && item.publisher && <div><h3>{t('Éditeur')}</h3><p className="mt8 muted">{item.publisher}</p></div>}
       {item.kind !== 'game' && !!item.cast?.length && (
         <div>
-          <div className="eyebrow">{t('Distribution')}</div>
-          <div className="scroll-x mt12">
+          <h3>{t('Distribution')}</h3>
+          <div className="scroll-x detail-scroll">
             {item.cast.map((c) => (
               <div key={c} style={{ width: 82, flexShrink: 0, textAlign: 'center' }}>
                 <div className="avatar lg" style={{ '--pc': 'var(--c-movie)', margin: '0 auto', fontSize: 20, fontFamily: 'var(--display)', fontWeight: 700 } as any}>{c.split(' ').map((w) => w[0]).slice(0, 2).join('')}</div>
@@ -293,7 +296,7 @@ function Overview({ item }: { item: Item }) {
           </div>
         </div>
       )}
-      {item.kind !== 'game' && item.director && <div><div className="eyebrow">{item.kind === 'series' ? t('Création') : t('Réalisation')}</div><p className="mt8 muted">{item.director}</p></div>}
+      {item.kind !== 'game' && item.director && <div><h3>{item.kind === 'series' ? t('Création') : t('Réalisation')}</h3><p className="mt8 muted">{item.director}</p></div>}
       {item.lastPlayed && <p className="tiny dim">{t('Dernière fois :')} {new Date(item.lastPlayed).toLocaleDateString(getLang() === 'en' ? 'en-CA' : 'fr-CA', { day: 'numeric', month: 'long', year: 'numeric' })}</p>}
     </div>
   );
@@ -344,65 +347,119 @@ function AskBox({ item }: { item: Item }) {
       {hist.length === 0 && <div className="chips">{ideas.map((i) => <button key={i} className="chip" onClick={() => ask(i)} disabled={busy}>{i}</button>)}</div>}
       {hist.map((h, i) => (
         <div key={i} className="col" style={{ gap: 8 }}>
-          <div style={{ alignSelf: 'flex-end', background: 'var(--accent)', color: '#fff', padding: '9px 13px', borderRadius: '16px 16px 4px 16px', maxWidth: '85%' }}>{h.q}</div>
+          <div style={{ alignSelf: 'flex-end', background: 'var(--accent)', color: 'var(--on-accent)', padding: '9px 13px', borderRadius: '16px 16px 4px 16px', maxWidth: '85%' }}>{h.q}</div>
           <div className="card answer" style={{ borderRadius: '16px 16px 16px 4px' }}>{h.a}</div>
         </div>
       ))}
       {busy && <div className="row small muted"><Spinner size={16} /> {t('Réflexion…')}</div>}
       <div className="row mt8">
         <input className="input grow" placeholder={t('Pose ta question…')} value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && ask(q)} />
-        <button className="icon-btn" style={{ background: 'var(--accent)', border: 0 }} onClick={() => ask(q)} disabled={busy || !q.trim()}><Send size={18} /></button>
+        <button className="icon-btn" style={{ background: 'var(--accent)', color: 'var(--on-accent)', border: 0 }} aria-label={t('Envoyer')} onClick={() => ask(q)} disabled={busy || !q.trim()}><Send size={18} /></button>
       </div>
     </div>
   );
 }
 
+function Facts({ title, values }: { title: string; values?: string[] | null }) {
+  if (!values?.length) return null;
+  return <div><h3>{title}</h3><div className="chips mt8">{values.map((v) => <span key={v} className="chip static">{emojiFor(v)} {tv(v)}</span>)}</div></div>;
+}
+
+const NUMS = ['year', 'minAge', 'minPlayers', 'maxPlayers', 'minTime', 'maxTime', 'weight', 'runtime', 'seasons'] as const;
+const LISTS = ['categories', 'genres', 'moods'] as const;
+
+/** Valeurs modifiables d'une fiche, sous une forme comparable (les champs vides ont tous la même). */
+function draftOf(item: Item) {
+  const d: Record<string, any> = { title: ti(item), format: item.format || null, themes: item.facets?.themes || [], occasions: item.facets?.occasions || [], play: item.facets?.play || null, franchise: item.facets?.franchise || '' };
+  for (const k of NUMS) d[k] = item[k] ?? null;
+  for (const k of LISTS) d[k] = item[k] || [];
+  return d;
+}
+
 function EditItem({ item, onClose }: { item: Item; onClose: () => void }) {
   const { updateItem } = useStore();
-  // Le titre modifié est celui de la langue affichée
-  const enTitle = getLang() === 'en' && !!item.loc?.en;
-  const [d, setD] = useState<Item>({ ...item, title: ti(item) });
+  const toast = useToast();
+  const [start] = useState(() => draftOf(item)); // ce que la fiche contenait à l'ouverture
+  const [d, setD] = useState(start);
+  const set = (k: string, v: unknown) => setD((x) => ({ ...x, [k]: v }));
   const isGame = item.kind === 'game';
-  const n = (v: string) => (v === '' ? undefined : Number(v));
-  const tags = isGame ? GAME_CATEGORIES : MEDIA_GENRES;
-  const field = isGame ? 'categories' : 'genres';
-  const cur = (d[field] || []) as string[];
+
+  /** N'écrit que ce qui a été changé ; un champ vidé part en null ou [] (jamais undefined). */
+  const save = () => {
+    const changed = (k: string) => JSON.stringify(d[k]) !== JSON.stringify(start[k]);
+    const patch: Record<string, any> = {};
+    for (const k of [...NUMS, ...LISTS, 'format']) if (changed(k)) patch[k] = d[k];
+    const facets: Record<string, any> = {};
+    for (const k of ['themes', 'occasions', 'play'] as const) if (changed(k)) facets[k] = d[k];
+    if (changed('franchise') && d.franchise.trim() !== start.franchise) facets.franchise = d.franchise.trim() || null;
+    if (Object.keys(facets).length) patch.facets = { ...item.facets, ...facets } as Facets;
+    const title = d.title.trim();
+    if (changed('title') && title) {
+      // Le titre modifié est celui de la langue affichée
+      if (getLang() === 'en' && item.loc?.en) patch.loc = { ...item.loc, en: { ...item.loc.en, title } };
+      else {
+        patch.title = title;
+        if (getLang() === 'fr' && item.loc?.fr?.title) patch.loc = { ...item.loc, fr: { ...item.loc.fr, title } };
+      }
+    }
+    // Sans attendre : hors ligne, l'écriture ne se confirme qu'au retour du réseau
+    if (Object.keys(patch).length) updateItem(item.id, patch as Partial<Item>).catch((e) => toast(e?.message || t('Erreur'), true));
+    onClose();
+  };
+
+  const num = (k: (typeof NUMS)[number], label: string) => (
+    <div className="field"><label>{label}</label><input className="input" inputMode="numeric" value={d[k] ?? ''}
+      onChange={(e) => { const v = e.target.value.replace(/\D/g, ''); set(k, v ? Number(v) : null); }} /></div>
+  );
+  const multi = (k: string, label: string, options: { key: string }[]) => {
+    const cur = d[k] as string[];
+    // Une valeur hors vocabulaire reste visible, pour pouvoir la retirer
+    const keys = [...options.map((o) => o.key), ...(start[k] as string[]).filter((v) => !options.some((o) => o.key === v))];
+    return (
+      <div className="field"><label>{label}</label>
+        <div className="chips">{keys.map((v) => (
+          <button key={v} className={`chip ${cur.includes(v) ? 'on' : ''}`} aria-pressed={cur.includes(v)} onClick={() => set(k, cur.includes(v) ? cur.filter((x) => x !== v) : [...cur, v])}>{emojiFor(v)} {tv(v)}</button>
+        ))}</div>
+      </div>
+    );
+  };
+  const single = (k: 'play' | 'format', label: string, options: string[]) => (
+    <div className="field"><label>{label}</label>
+      <div className="chips">{options.map((v) => <button key={v} className={`chip ${d[k] === v ? 'on' : ''}`} aria-pressed={d[k] === v} onClick={() => set(k, d[k] === v ? null : v)}>{emojiFor(v)} {tv(v)}</button>)}</div>
+    </div>
+  );
+
   return (
-    <Sheet title={t('Modifier')} onClose={onClose}>
-      <div className="col gap14">
-        <div className="field"><label>{t('Titre')}</label><input className="input" value={d.title} onChange={(e) => setD({ ...d, title: e.target.value })} /></div>
-        <div className="grid2">
-          <div className="field"><label>{t('Année')}</label><input className="input" inputMode="numeric" value={d.year ?? ''} onChange={(e) => setD({ ...d, year: n(e.target.value) })} /></div>
-          <div className="field"><label>{t('Âge min.')}</label><input className="input" inputMode="numeric" value={d.minAge ?? ''} onChange={(e) => setD({ ...d, minAge: n(e.target.value) })} /></div>
-        </div>
+    <Sheet title={t('Modifier')} onClose={onClose} accent={KIND_META[item.kind].color}>
+      <div className="col gap14 detail-edit">
+        <div className="field"><label>{t('Titre')}</label><input className="input" value={d.title} onChange={(e) => set('title', e.target.value)} /></div>
+        <div className="grid2">{num('year', t('Année'))}{num('minAge', t('Âge min.'))}</div>
         {isGame ? (
           <>
             <div className="grid2">
-              <div className="field"><label>{t('Joueurs min.')}</label><input className="input" inputMode="numeric" value={d.minPlayers ?? ''} onChange={(e) => setD({ ...d, minPlayers: n(e.target.value) })} /></div>
-              <div className="field"><label>{t('Joueurs max.')}</label><input className="input" inputMode="numeric" value={d.maxPlayers ?? ''} onChange={(e) => setD({ ...d, maxPlayers: n(e.target.value) })} /></div>
-              <div className="field"><label>{t('Durée min. (min)')}</label><input className="input" inputMode="numeric" value={d.minTime ?? ''} onChange={(e) => setD({ ...d, minTime: n(e.target.value) })} /></div>
-              <div className="field"><label>{t('Durée max. (min)')}</label><input className="input" inputMode="numeric" value={d.maxTime ?? ''} onChange={(e) => setD({ ...d, maxTime: n(e.target.value) })} /></div>
+              {num('minPlayers', t('Joueurs min.'))}{num('maxPlayers', t('Joueurs max.'))}
+              {num('minTime', t('Durée min. (min)'))}{num('maxTime', t('Durée max. (min)'))}
             </div>
-            <div className="field"><label>{t('Complexité')} : {d.weight?.toFixed(1) ?? '—'} / 5</label><input type="range" min={1} max={5} step={0.1} value={d.weight ?? 2.5} onChange={(e) => setD({ ...d, weight: +e.target.value })} /></div>
+            <div className="field"><label>{t('Complexité')} : {d.weight?.toFixed(1) ?? '—'} / 5</label>
+              <div className="row">
+                <input className="grow" type="range" min={1} max={5} step={0.1} value={d.weight ?? 2.5} onChange={(e) => set('weight', +e.target.value)} aria-label={t('Complexité')} />
+                <button className="btn sm" disabled={d.weight == null} onClick={() => set('weight', null)}>{t('Effacer')}</button>
+              </div>
+            </div>
           </>
         ) : (
           <>
-            <div className="grid2">
-              <div className="field"><label>{t('Durée (min)')}</label><input className="input" inputMode="numeric" value={d.runtime ?? ''} onChange={(e) => setD({ ...d, runtime: n(e.target.value) })} /></div>
-              {item.kind === 'series' && <div className="field"><label>{t('Saisons')}</label><input className="input" inputMode="numeric" value={d.seasons ?? ''} onChange={(e) => setD({ ...d, seasons: n(e.target.value) })} /></div>}
-            </div>
-            <div className="field"><label>{t('Format')}</label><div className="chips">{FORMATS.map((f) => <button key={f} className={`chip ${d.format === f ? 'on' : ''}`} onClick={() => setD({ ...d, format: f })}>{tv(f)}</button>)}</div></div>
+            <div className="grid2">{num('runtime', t('Durée (min)'))}{item.kind === 'series' && num('seasons', t('Saisons'))}</div>
+            {single('format', t('Format'), FORMATS)}
           </>
         )}
-        <div className="field"><label>{isGame ? t('Types') : t('Genres')}</label>
-          <div className="chips">{tags.map((tg) => (
-            <button key={tg.key} className={`chip ${cur.includes(tg.key) ? 'on' : ''}`} onClick={() => setD({ ...d, [field]: cur.includes(tg.key) ? cur.filter((x) => x !== tg.key) : [...cur, tg.key] })}>{tg.emoji} {tv(tg.key)}</button>
-          ))}</div>
-        </div>
-        <button className="btn primary" onClick={async () => {
-          const patch: Partial<Item> = enTitle ? { ...d, title: item.title, loc: { ...item.loc, en: { ...item.loc!.en, title: d.title } } } : d;
-          await updateItem(item.id, patch); onClose();
-        }}>{t('Enregistrer')}</button>
+        {multi(isGame ? 'categories' : 'genres', isGame ? t('Types') : t('Genres'), isGame ? GAME_CATEGORIES : MEDIA_GENRES)}
+        {!isGame && multi('moods', t('Ambiances'), MOODS)}
+        {isGame && single('play', t('Style de jeu'), PLAY_STYLES.map((x) => x.key))}
+        {multi('themes', t('Thèmes'), themesFor(item.kind))}
+        {multi('occasions', t('Occasions'), occasionsFor(item.kind))}
+        <div className="field"><label>{t('Franchise')}</label><input className="input" value={d.franchise} onChange={(e) => set('franchise', e.target.value)} /></div>
+        <button className="btn accent" onClick={save}>{t('Enregistrer')}</button>
       </div>
     </Sheet>
   );

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Camera, Images, Check, KeyRound, AlertTriangle } from 'lucide-react';
+import { Camera, Images, Check, KeyRound, AlertTriangle, Dices, Clapperboard, Tv, Shapes } from 'lucide-react';
 import { useStore } from '../lib/store';
 import { useNav } from '../lib/nav';
 import { Sheet, Seg, Spinner, useToast } from '../components/ui';
@@ -93,11 +93,13 @@ export default function Scan({ kind, onClose }: { kind?: Kind; onClose: () => vo
         </div>
       ) : (
         <>
-          <Seg value={focus} onChange={setFocus} options={[
-            { v: 'game', label: `🎲 ${t('Jeux')}`, c: 'var(--c-game)' },
-            { v: 'media', label: `🎬 ${t('Films & séries')}`, c: 'var(--c-movie)' },
-            { v: 'auto', label: `✨ ${t('Mixte')}`, c: 'var(--c-suggest)' },
-          ]} />
+          <div className="scan-focus">
+            <Seg value={focus} onChange={setFocus} options={[
+              { v: 'game', label: <><Dices size={15} /> {t('Jeux')}</>, c: 'var(--c-game)' },
+              { v: 'media', label: <><Clapperboard size={15} /> {t('Films & séries')}</>, c: 'var(--c-movie)' },
+              { v: 'auto', label: <><Shapes size={15} /> {t('Mixte')}</>, c: 'var(--c-suggest)' },
+            ]} />
+          </div>
           <div className="grid2 mt12">
             <button className="btn accent" style={{ '--accent': 'var(--c-series)', height: 56 } as any} onClick={() => camRef.current?.click()} disabled={busy}><Camera size={20} /> {t('Photo')}</button>
             <button className="btn" style={{ height: 56 }} onClick={() => galRef.current?.click()} disabled={busy}><Images size={20} /> {t('Galerie')}</button>
@@ -107,7 +109,7 @@ export default function Scan({ kind, onClose }: { kind?: Kind; onClose: () => vo
           {shots.length === 0 && (
             <div className="card mt20 small muted">
               <b style={{ color: 'var(--tx)' }}>{t('Astuces pour un bon scan')}</b>
-              <ul style={{ margin: '8px 0 0', paddingLeft: 18, display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <ul className="tips">
                 <li>{t('Photographie l’étagère de face, bien éclairée, tranches lisibles.')}</li>
                 <li>{t('Une rangée à la fois donne de meilleurs résultats qu’un mur complet.')}</li>
                 <li>{t('Une liste manuscrite ou une capture d’écran fonctionne aussi.')}</li>
@@ -127,8 +129,8 @@ export default function Scan({ kind, onClose }: { kind?: Kind; onClose: () => vo
                   </button>
                 ))}
                 {!s.done && (
-                  <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', background: 'rgba(0,0,0,.45)' }}>
-                    <div className="row" style={{ background: 'var(--s2)', padding: '10px 16px', borderRadius: 99 }}><Spinner /> {t('Lecture des titres…')}</div>
+                  <div className="scan-busy">
+                    <div className="row"><Spinner /> {t('Lecture des titres…')}</div>
                   </div>
                 )}
               </div>
@@ -138,20 +140,29 @@ export default function Scan({ kind, onClose }: { kind?: Kind; onClose: () => vo
                 {s.found.map((f, fi) => {
                   const dup = owned.has(norm(f.title));
                   return (
-                    <div key={fi} className="inv-row" style={{ opacity: f.selected ? 1 : 0.55 }}>
-                      <button className={`check ${f.selected ? 'on' : ''}`} onClick={() => update(si, fi, { selected: !f.selected })}>{f.selected && <Check size={15} strokeWidth={3} />}</button>
-                      {f.crop ? <img src={f.crop} alt="" style={{ width: 46, height: 46, objectFit: 'cover', borderRadius: 9 }} /> : <div className="tiny dim" style={{ width: 22 }}>{fi + 1}</div>}
-                      <div className="grow" style={{ minWidth: 0 }}>
-                        <input className="input" style={{ height: 36, padding: '0 10px' }} value={f.title} onChange={(e) => update(si, fi, { title: e.target.value })} />
-                        <div className="row gap6 mt8" style={{ marginTop: 5 }}>
-                          {(['game', 'movie', 'series'] as Kind[]).map((k) => (
-                            <button key={k} className={`chip static ${f.kind === k ? 'on' : ''}`} style={{ '--accent': KIND_META[k].color, height: 22, fontSize: 11 } as any} onClick={() => update(si, fi, { kind: k })}>
-                              {KIND_META[k].emoji} {k === 'game' ? t('Jeu') : k === 'movie' ? t('Film') : t('Série')}
-                            </button>
-                          ))}
-                          {dup && <span className="tiny" style={{ color: 'var(--c-suggest)' }}>{t('déjà là')}</span>}
-                          {f.confidence !== undefined && f.confidence < 0.6 && <span className="tiny dim">{t('incertain')}</span>}
+                    <div key={fi} className={`scan-row ${f.selected ? '' : 'off'}`}>
+                      <button className="scan-check" aria-pressed={f.selected} aria-label={f.title} onClick={() => update(si, fi, { selected: !f.selected })}>
+                        <span className={`check ${f.selected ? 'on' : ''}`}>{f.selected && <Check size={15} strokeWidth={3} />}</span>
+                      </button>
+                      {f.crop ? <img src={f.crop} alt="" className="scan-thumb" /> : <div className="tiny dim scan-num">{fi + 1}</div>}
+                      <div className="grow">
+                        <input className="input" style={{ height: 40, padding: '0 10px' }} value={f.title} onChange={(e) => update(si, fi, { title: e.target.value })} />
+                        <div className="scan-kinds">
+                          {(['game', 'movie', 'series'] as Kind[]).map((k) => {
+                            const Ico = k === 'game' ? Dices : k === 'movie' ? Clapperboard : Tv;
+                            return (
+                              <button key={k} className={`chip ${f.kind === k ? 'on' : ''}`} style={{ '--accent': KIND_META[k].color } as any} onClick={() => update(si, fi, { kind: k })}>
+                                <Ico size={14} /> {k === 'game' ? t('Jeu') : k === 'movie' ? t('Film') : t('Série')}
+                              </button>
+                            );
+                          })}
                         </div>
+                        {(dup || (f.confidence !== undefined && f.confidence < 0.6)) && (
+                          <div className="row mt8 tiny">
+                            {dup && <span style={{ color: 'var(--c-suggest)' }}>{t('déjà là')}</span>}
+                            {f.confidence !== undefined && f.confidence < 0.6 && <span className="dim">{t('incertain')}</span>}
+                          </div>
+                        )}
                       </div>
                     </div>
                   );
@@ -161,10 +172,10 @@ export default function Scan({ kind, onClose }: { kind?: Kind; onClose: () => vo
           ))}
 
           {selected.length > 0 && (
-            <div style={{ position: 'sticky', bottom: 0, paddingTop: 16, background: 'linear-gradient(transparent, var(--bg2) 30%)' }}>
-              <div className="row between small mt8" style={{ marginBottom: 10 }}>
+            <div className="scan-save">
+              <div className="row between small" style={{ marginBottom: 10 }}>
                 <span className="muted">{selected[0]?.kind === 'game' ? t('Ajouter comme souhaits plutôt que possédés') : t('Ajouter comme « à voir » plutôt que possédés')}</span>
-                <button className={`toggle ${asWish ? 'on' : ''}`} onClick={() => setAsWish(!asWish)} />
+                <button className={`toggle toggle-hit ${asWish ? 'on' : ''}`} role="switch" aria-checked={asWish} onClick={() => setAsWish(!asWish)} />
               </div>
               <button className="btn primary block" onClick={save} disabled={busy}>{tp(selected.length, 'Ajouter {n} titre', 'Ajouter {n} titres')}</button>
             </div>

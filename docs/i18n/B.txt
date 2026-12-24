@@ -1,0 +1,7 @@
+Entre amis
+Un quiz par invité
+Pour {name}
+Ce soir
+{n} % pour toi
+Autre idée
+Rien à la maison ne correspond à ces critères.
