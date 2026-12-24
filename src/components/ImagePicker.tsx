@@ -38,8 +38,8 @@ export default function ImagePicker({ item, onClose }: { item: Item; onClose: ()
   useEffect(() => { search(q); return () => { run.current++; }; }, []);
 
   const save = async (image: string) => {
-    try { await updateItem(item.id, { image }); toast(t('Image mise à jour')); onClose(); }
-    catch (e: any) { toast(e?.message || t('Erreur'), true); }
+    updateItem(item.id, { image }).catch((e) => toast(e?.message || t('Erreur'), true)); // sans attendre : marche aussi hors ligne
+    toast(t('Image mise à jour')); onClose();
   };
   const onFile = async (f?: File) => {
     if (!f) return;

@@ -1,0 +1,115 @@
+Classement en cours : {done} sur {total}
+Arrêt…
+Arrêter
+Classement interrompu :
+Classer
+Masquer
+{n} titre mieux classé.
+{n} titres mieux classés.
+{n} titre reste incomplet.
+{n} titres restent incomplets.
+{n} titre à mieux classer
+{n} titres à mieux classer
+8+ joueurs
+{n} min ou moins
+Années {n}
+Jamais joué
+Jamais vu
+Retirer le filtre {f}
+Tout effacer
+Filtres
+Durée maximale
+Style de jeu
+Thèmes
+Occasions
+Voir {n} jeu
+Voir {n} jeux
+Voir {n} film
+Voir {n} films
+Voir {n} série
+Voir {n} séries
+Image mise à jour
+Image de {title}
+Titre à chercher
+Chercher
+Recherche d’images…
+Recherche impossible. Vérifie ta connexion, puis relance.
+Aucune image trouvée. Essaie le titre anglais ou original, ou prends la boîte en photo.
+Choisir cette image ({from})
+Prendre en photo
+Trouver une image
+Connexion requise pour restaurer.
+Entre amis
+Un quiz par invité
+Pour {name}
+Ce soir
+{n} % pour toi
+Autre idée
+Rien à la maison ne correspond à ces critères.
+Voir l’image
+Franchise
+Envoyer
+Trié par : {x}
+Rangé par : {x}
+Trier par
+Ranger par
+{n} jeu
+{n} jeux
+{n} film
+{n} films
+{n} série
+{n} séries
+Liste des modèles à jour
+Impossible d’actualiser la liste des modèles
+Sauvegarde illisible
+Restauré : {titres} titres, {profils} profils, {parties} parties
+Rien à restaurer : tout est déjà là
+Intelligence artificielle
+Choisir un modèle moi-même
+Nouveau
+Ce modèle est payant : Google peut facturer son utilisation sur ta clé. Le choisir quand même ?
+Annuler
+Choisir
+Actualiser la liste
+Liste vérifiée le {date}
+Liste pas encore vérifiée chez Google
+Dernier modèle utilisé : {name}
+Sauvegardes sur cet appareil
+Restaurer ajoute seulement ce qui manque. Rien n’est effacé ni remplacé.
+Aucune sauvegarde pour l’instant.
+Première sauvegarde
+Restaurer
+Ajouter au foyer « {home} » ce qui manque par rapport à cette sauvegarde de « {from} » ?
+Confirmer
+{n} titre
+{n} titres
+Le meilleur Flash : photos, fiches, conseils
+Génération 4, version légère
+Équilibré, bon plan B
+Le plus rapide
+Rapide, génération précédente
+Très puissant
+Le plus puissant
+Puissant, un peu moins cher
+Raisonnement poussé
+Sans franchise
+Jamais joués
+Déjà joués
+Jamais vus
+Occasion
+Thème
+Sans rangement
+Automatique (recommandé)
+Rapide
+Précis
+Le meilleur modèle gratuit pour chaque tâche.
+Réponses plus vives, un peu moins détaillées.
+Réfléchit davantage, donc plus lent.
+Gratuit
+Payant
+À l’ouverture
+Hebdomadaire
+Avant une déconnexion
+Avant de changer de foyer
+Avant une synchronisation
+Avant un import

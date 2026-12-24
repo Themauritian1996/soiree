@@ -52,8 +52,10 @@ export default function ItemDetail({ id, onClose }: { id: string; onClose: () =>
       const r = await enrich(settings, item.kind, item.title, item.year ? `(${item.year})` : '');
       let tm = null;
       try { tm = await tmdbLookup(settings, item.kind, r.originalTitle || r.title || item.title, r.year); } catch { /* */ }
-      const image = tm?.image || item.image || r.image;
-      await updateItem(item.id, { ...r, ...(tm || {}), ...(image ? { image } : {}) });
+      const image = item.image || tm?.image || r.image; // l'image en place ne change que par « Trouver une image »
+      // Le classement déjà choisi a priorité sur celui de l'IA
+      const mine = Object.fromEntries(Object.entries(item.facets || {}).filter(([, v]) => v && v.length));
+      await updateItem(item.id, { ...r, ...(tm || {}), facets: { ...r.facets, ...mine }, ...(image ? { image } : {}) });
       toast(t('Fiche mise à jour'));
     } catch (e: any) { toast(e.message, true); } finally { setRefreshing(false); }
   };

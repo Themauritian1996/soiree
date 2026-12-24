@@ -182,9 +182,18 @@ function Enricher() {
           setTimeout(() => setTick((x) => x + 1), 3 * 60e3 + 500);
         }
       }
-      // Une photo ajoutée pendant la recherche a toujours priorité
-      if (patch.image && itemsRef.current.find((x) => x.id === it.id)?.image !== it.image) delete patch.image;
-      if (Object.keys(patch).length) await updateItem(it.id, patch);
+      // Ce que l'utilisateur a saisi a toujours priorité : avant (champ déjà rempli) comme pendant la recherche
+      const fresh = itemsRef.current.find((x) => x.id === it.id);
+      const filled = (v: unknown) => v != null && v !== '' && !(Array.isArray(v) && !v.length);
+      const retried = later.current.has(it.id);
+      for (const k of Object.keys(patch) as (keyof Item)[]) {
+        const changed = JSON.stringify(fresh?.[k]) !== JSON.stringify(it[k]);
+        const keep = k === 'title' ? retried
+          : k === 'image' ? !!it.image && (retried || !it.image.startsWith('data:'))
+          : !['enriched', 'enrichError', 'freeLookupDone', 'imageTry', 'loc'].includes(k) && filled(it[k]);
+        if (changed || keep) delete patch[k];
+      }
+      if (fresh && Object.keys(patch).length) await updateItem(it.id, patch);
       await sleep(300);
       } finally {
         // La file ne doit jamais se figer : même si updateItem lève, on libère busy.

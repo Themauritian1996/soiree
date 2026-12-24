@@ -84,10 +84,11 @@ export default function Settings({ onClose }: { onClose: () => void }) {
       const data = { profiles: list(d.profiles), items: list(d.items), plays: list(d.plays) };
       if (!data.profiles && !data.items && !data.plays) throw new Error('vide');
       await snapshot('import', { household, items, plays });
-      await importData(data);
-      toast(t('{n} titres importés', { n: data.items?.length || 0 }));
+      // Ajoute ce qui manque : un vieux fichier n'écrase jamais une fiche plus récente
+      const n = await restoreData(data);
+      toast(n.items + n.profiles + n.plays ? t('{n} titres importés', { n: n.items }) : t('Rien à restaurer : tout est déjà là'));
       setBackups(await listBackups());
-    } catch { toast(t('Fichier invalide'), true); }
+    } catch (e: any) { toast(e?.message === t('Connexion requise pour restaurer.') ? e.message : t('Fichier invalide'), true); }
   };
 
   const restore = async (id: string) => {

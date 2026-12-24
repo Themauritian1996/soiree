@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { User } from 'firebase/auth';
 import {
   doc, getDoc, setDoc, updateDoc, onSnapshot, collection, deleteDoc, writeBatch, arrayUnion,
-  getDocFromServer, getDocsFromServer,
+  getDocFromServer, getDocsFromServer, runTransaction,
 } from 'firebase/firestore';
 import { db, firebaseEnabled, watchUser, signOut as fbSignOut } from './firebase';
 import { initPush } from './push';
@@ -84,12 +84,18 @@ const LS_ACTIVE = 'soiree.active';
 // Parties que le nuage a refusées : on les garde sur l'appareil
 const LS_UNSYNCED = 'soiree.plays.unsynced';
 const unsynced = () => lsGet<string[]>(LS_UNSYNCED, []);
+// Foyers dont le journal local (v1) a déjà été versé une fois dans le nuage
+const LS_MERGED = 'soiree.plays.merged';
+const merged = () => lsGet<string[]>(LS_MERGED, []);
+const setMerged = (hid: string) => lsSet(LS_MERGED, [...new Set([...merged(), hid])]);
+/** Document abîmé (fiche retirée pendant un traitement de fond en v1) : masqué, jamais effacé. */
+const usable = (i: Item) => !!i && typeof i.title === 'string' && ['game', 'movie', 'series'].includes(i.kind);
 
 export function StoreProvider({ children }: { children: React.ReactNode }) {
   const [mode, setMode] = useState<Mode>('loading');
   const [user, setUser] = useState<User | null>(null);
   const [household, setHousehold] = useState<Household>(() => lsGet(LS_H, emptyHousehold()));
-  const [items, setItems] = useState<Item[]>(() => lsGet(LS_I, [] as Item[]));
+  const [items, setItems] = useState<Item[]>(() => lsGet(LS_I, [] as Item[]).filter(usable));
   const [plays, setPlays] = useState<Play[]>(() => lsGet(LS_P, [] as Play[]));
   const [activeId, setActiveId] = useState<string | null>(() => lsGet(LS_ACTIVE, null as string | null));
   const [syncing, setSyncing] = useState(false);
@@ -184,7 +190,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           setSyncing(false);
         }, (e) => { setError(e.message); setSyncing(false); });
         unsubI = onSnapshot(collection(fdb, 'households', finalHid, 'items'), (s) => {
-          const arr = s.docs.map((d) => ({ ...(d.data() as Item), id: d.id }));
+          const arr = s.docs.map((d) => ({ ...(d.data() as Item), id: d.id })).filter(usable);
           arr.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0));
           loaded.current.i = finalHid;
           setItems(arr);
@@ -198,6 +204,18 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
           const extra = playsRef.current.filter((p) => !have.has(p.id) && (!keep || keep.has(p.id)));
           if (!s.metadata.fromCache && firstPlays) {
             firstPlays = false;
+            // Une seule fois : les parties v1 restées sur l'appareil rejoignent le nuage au lieu de disparaître
+            const mine = [finalHid, 'local'].includes(boot.current.household.id);
+            if (mine && !merged().includes(finalHid)) {
+              playsRef.current.filter((p) => !have.has(p.id) && !keep!.has(p.id)).forEach((p) => { keep!.add(p.id); extra.push(p); });
+              lsSet(LS_UNSYNCED, [...keep!]);
+            }
+            setMerged(finalHid);
+            // Parties en attente : nouvel essai d'envoi
+            playsRef.current.filter((p) => !have.has(p.id) && keep!.has(p.id)).forEach((p) => {
+              setDoc(doc(fdb, 'households', finalHid, 'plays', p.id), stripUndefined(p))
+                .then(() => lsSet(LS_UNSYNCED, unsynced().filter((x) => x !== p.id))).catch(() => { /* toujours refusé */ });
+            });
             if (playsRef.current.some((p) => !have.has(p.id) && !keep!.has(p.id))) snapshot('sync', current());
           }
           const arr = [...cloud, ...extra].sort((a, b) => b.date - a.date);
@@ -263,7 +281,9 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
       return next;
     });
     if (isCloud()) {
-      await setDoc(doc(db!, 'households', hRef.current.id, 'items', id), stripUndefined(patch), { merge: true });
+      // updateDoc : ne recrée jamais une fiche retirée entre-temps
+      await updateDoc(doc(db!, 'households', hRef.current.id, 'items', id), stripUndefined(patch) as any)
+        .catch((e) => { if (e?.code !== 'not-found') throw e; });
     }
   }, []);
 
@@ -289,25 +309,37 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     if (isCloud()) await deleteDoc(doc(db!, 'households', hRef.current.id, 'items', id));
   }, []);
 
-  const saveProfile = useCallback(async (p: Profile) => {
-    const list = hRef.current.profiles;
-    const exists = list.find((x) => x.id === p.id);
-    await writeHousehold({ profiles: exists ? list.map((x) => (x.id === p.id ? p : x)) : [...list, p] });
+  /** Modifie les profils à partir de la version du serveur : deux téléphones ne s'écrasent pas. Hors ligne : écriture simple. */
+  const mutateProfiles = useCallback(async (fn: (l: Profile[]) => Profile[]) => {
+    const next = { ...hRef.current, profiles: fn(hRef.current.profiles) };
+    if (isCloud() && navigator.onLine) {
+      const ref = hdoc();
+      hRef.current = next; setHousehold(next); lsSet(LS_H, next);
+      try {
+        await runTransaction(db!, async (tr) => {
+          const s = await tr.get(ref);
+          tr.update(ref, { profiles: stripUndefined(fn(s.data()?.profiles || [])) });
+        });
+        return;
+      } catch { /* réseau : écriture en file ci-dessous */ }
+    }
+    await writeHousehold({ profiles: next.profiles });
   }, [writeHousehold]);
+
+  const saveProfile = useCallback((p: Profile) => mutateProfiles((list) => (list.some((x) => x.id === p.id) ? list.map((x) => (x.id === p.id ? p : x)) : [...list, p])), [mutateProfiles]);
 
   const deleteProfile = useCallback(async (id: string) => {
-    await writeHousehold({ profiles: hRef.current.profiles.filter((x) => x.id !== id) });
-  }, [writeHousehold]);
+    await mutateProfiles((list) => list.filter((x) => x.id !== id));
+  }, [mutateProfiles]);
 
   const rate = useCallback(async (profileId: string, itemId: string, n: number) => {
-    const list = hRef.current.profiles.map((p) => {
+    await mutateProfiles((list) => list.map((p) => {
       if (p.id !== profileId) return p;
       const ratings = { ...p.ratings };
       if (n <= 0) delete ratings[itemId]; else ratings[itemId] = n;
       return { ...p, ratings };
-    });
-    await writeHousehold({ profiles: list });
-  }, [writeHousehold]);
+    }));
+  }, [mutateProfiles]);
 
   const updateSettings = useCallback(async (s: Partial<Settings>) => {
     await writeHousehold({ settings: { ...hRef.current.settings, ...s } });
@@ -322,6 +354,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     await updateDoc(doc(db, 'households', c), { members: arrayUnion(user.uid) });
     await setDoc(doc(db, 'users', user.uid), { householdId: c }, { merge: true });
     loaded.current = { h: '', i: '' };
+    setMerged(c); // le journal de l'ancien foyer ne va pas dans le nouveau (il reste dans la sauvegarde)
     // relance l'abonnement
     setMode('loading');
     setTimeout(() => setMode('cloud'), 50);

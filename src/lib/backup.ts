@@ -44,7 +44,9 @@ async function write(reason: BackupReason, src: BackupSource): Promise<boolean> 
   const mine = list.filter((b) => b.hid === h.id);
   // La première « avant la v2 » exige une collection
   const first = items.length > 0 && !list.some((b) => b.first);
-  if (!first && (reason === 'auto' || reason === 'first') && mine.some((b) => Date.now() - b.at < WEEK)) return true;
+  if (!first && (reason === 'auto' || reason === 'first') && mine.some((b) => Date.now() - b.at < WEEK
+    // une copie d'ouverture incomplète (quota localStorage) ne dispense pas de la copie complète
+    && (b.reason !== 'first' || (b.count >= items.length && b.plays >= plays.length)))) return true;
   const json = JSON.stringify(data);
   const sig = `${json.length}-${hash(json)}`;
   if (!first && mine.some((b) => b.sig === sig)) return true; // déjà en sûreté

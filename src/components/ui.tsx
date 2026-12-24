@@ -69,7 +69,7 @@ export function Cover({ item, className = '', style, badge }: { item: Pick<Item,
       {item.image && !err ? (
         <img src={item.image} alt="" loading="lazy" onError={() => setErr(true)} />
       ) : (
-        <div className="gen" style={{ background: `linear-gradient(150deg, ${a}, ${b})` }}>
+        <div className="gen" style={{ '--ga': a, '--gb': b } as React.CSSProperties}>
           <span className="glyph">{KIND_META[item.kind].emoji}</span>
           <b>{title}</b>
         </div>

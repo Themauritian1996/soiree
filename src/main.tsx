@@ -12,6 +12,7 @@ import { NavProvider } from './lib/nav';
 import { ToastProvider } from './components/ui';
 import { UiProvider, useUi } from './lib/i18n';
 import { initKeyboard } from './lib/keyboard';
+import ErrorBoundary from './components/ErrorBoundary';
 
 initKeyboard();
 
@@ -27,7 +28,7 @@ createRoot(document.getElementById('root')!).render(
       <ToastProvider>
         <StoreProvider>
           <NavProvider>
-            <Root />
+            <ErrorBoundary><Root /></ErrorBoundary>
           </NavProvider>
         </StoreProvider>
       </ToastProvider>

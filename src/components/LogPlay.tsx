@@ -24,19 +24,21 @@ export default function LogPlay({ item, onClose }: { item: Item; onClose: () => 
   const nameOf = (id: string) => profiles.find((p) => p.id === id)?.name || id;
   const toggle = (arr: string[], v: string) => (arr.includes(v) ? arr.filter((x) => x !== v) : [...arr, v]);
 
-  const save = async () => {
+  const save = () => {
     const sc: Record<string, number> = {};
     Object.entries(scores).forEach(([k, v]) => { if (v.trim() && !isNaN(+v)) sc[k] = +v; });
     const play: Play = {
       id: uid(14), itemId: item.id, date: Date.now(), players: everyone, winners: winners.filter((w) => everyone.includes(w)),
       scores: Object.keys(sc).length ? sc : undefined, durationMin: minutes ? +minutes : undefined, notes: notes.trim() || undefined, rating: stars || undefined,
     };
-    await addPlay(play);
-    await updateItem(item.id, {
+    // Sans attendre le nuage : hors ligne, la feuille se ferme et l'envoi se fait plus tard
+    const fail = (e: any) => toast(e?.message || t('Erreur'), true);
+    addPlay(play).catch(fail);
+    updateItem(item.id, {
       playCount: (item.playCount || 0) + 1, lastPlayed: play.date,
       status: !isGame && item.status === 'watchlist' ? 'seen' : item.status,
-    });
-    if (stars && active) await rate(active.id, item.id, stars);
+    }).catch(fail);
+    if (stars && active) rate(active.id, item.id, stars).catch(fail);
     toast(isGame ? t('Partie notée 🎲') : t('Marqué comme vu 🍿'));
     onClose();
   };
