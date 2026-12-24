@@ -119,7 +119,7 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   // Ensuite une par semaine (et la première si l'appareil était vide à l'ouverture) : vérifié une fois par foyer
   const checked = useRef('');
   useEffect(() => {
-    if (mode === 'loading' || !items.length || checked.current === household.id) return;
+    if ((mode !== 'cloud' && mode !== 'local') || !items.length || checked.current === household.id) return;
     if (mode === 'cloud' && (loaded.current.h !== household.id || loaded.current.i !== household.id)) return;
     checked.current = household.id;
     snapshot('auto', { household, items, plays });
